@@ -113,9 +113,29 @@ test.describe("platform core on local workerd preview + D1", () => {
     const beyaRes = await request.get("/api/me/beya");
     expect(beyaRes.status()).toBe(200);
     expect(beyaRes.headers()["cache-control"]).toContain("no-store");
+    expect(beyaRes.headers().vary?.toLowerCase()).toContain("cookie");
     const beya = (await beyaRes.json()) as { authenticated: boolean; unreadDefenses: number };
     expect(beya.authenticated).toBe(false);
     expect(beya.unreadDefenses).toBe(0);
+
+    // POST /api/me/beya rejects missing/cross-origin Origin with 403
+    const csrfMissingOrigin = await request.post("/api/me/beya");
+    expect(csrfMissingOrigin.status()).toBe(403);
+
+    const csrfCrossOrigin = await request.post("/api/me/beya", {
+      headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+    });
+    expect(csrfCrossOrigin.status()).toBe(403);
+
+    const sameOriginPost = await request.post("/api/me/beya", {
+      headers: {
+        origin: "http://127.0.0.1:8788",
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+      },
+    });
+    expect(sameOriginPost.status()).toBe(200);
+    expect(sameOriginPost.headers().vary?.toLowerCase()).toContain("cookie");
 
     const missingMatch = await request.get("/api/matches/mt_does_not_exist");
     expect(missingMatch.status()).toBe(404);

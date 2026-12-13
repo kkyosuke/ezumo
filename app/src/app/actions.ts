@@ -9,7 +9,7 @@ import {
   assertActionInputRecord,
   assertSamePageAction,
 } from "@/server/actionGuard";
-import { ensurePlayerSessionForAction } from "@/server/auth";
+import { ensurePlayerSessionForAction, getActiveSessionFromHeaders } from "@/server/auth";
 import { createAppDatabase } from "@/server/db";
 import { getServerRuntimeEnv } from "@/server/env";
 import { enterAndBattle, nextStreakBattle, SumoServiceError } from "@/server/sumo/service";
@@ -17,8 +17,18 @@ import { enterAndBattle, nextStreakBattle, SumoServiceError } from "@/server/sum
 export type ActionResult<T> =
   { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: string };
 
+const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+
 function isMatchMode(value: unknown): value is MatchMode {
   return value === "streak" || value === "yokozuna" || value === "challenge";
+}
+
+function readSafeId(value: unknown): string | null {
+  const str = readTrimmedString(value, 64);
+  if (!str || !SAFE_ID_PATTERN.test(str)) {
+    return null;
+  }
+  return str;
 }
 
 export async function enterAndBattleAction(
@@ -43,10 +53,7 @@ export async function enterAndBattleAction(
     const targetWeightClass: WeightClass | null = isWeightClass(input.targetWeightClass)
       ? input.targetWeightClass
       : null;
-    const targetRikishiId =
-      typeof input.targetRikishiId === "string" && input.targetRikishiId.trim().length > 0
-        ? input.targetRikishiId.trim().slice(0, 64)
-        : null;
+    const targetRikishiId = readSafeId(input.targetRikishiId);
 
     const env = await getServerRuntimeEnv();
     if (!env.db) {
@@ -58,7 +65,6 @@ export async function enterAndBattleAction(
       const session = await ensurePlayerSessionForAction(headerStore);
       userId = session?.userId ?? null;
     } catch {
-      // Never block normal play if anonymous auth cookie issuance fails
       userId = null;
     }
 
@@ -91,8 +97,8 @@ export async function nextStreakMatchAction(
   try {
     const input = assertActionInputRecord(rawInput);
     const pageToken = readTrimmedString(input.pageToken, 2048);
-    const currentMatchId = readTrimmedString(input.currentMatchId, 64);
-    const rikishiId = readTrimmedString(input.rikishiId, 64);
+    const currentMatchId = readSafeId(input.currentMatchId);
+    const rikishiId = readSafeId(input.rikishiId);
     if (!pageToken || !currentMatchId || !rikishiId) {
       throw new ActionGuardError();
     }
@@ -105,19 +111,20 @@ export async function nextStreakMatchAction(
       headerStore,
     });
 
-    const session = await ensurePlayerSessionForAction(headerStore);
-    if (!session) {
+    // Read-only session lookup: never mint anonymous accounts for unauthenticated callers
+    const lookup = await getActiveSessionFromHeaders(headerStore);
+    if (lookup.lookupFailed) {
       return { ok: false, error: "セッションの確認に失敗しました。再度お試しください" };
     }
+    if (!lookup.session) {
+      return { ok: false, error: "この力士で連戦する権限がありません" };
+    }
 
-    const lastOpponentId =
-      typeof input.lastOpponentId === "string" && input.lastOpponentId.trim().length > 0
-        ? input.lastOpponentId.trim().slice(0, 64)
-        : null;
-
-    const match = await nextStreakBattle(session.db, {
+    const lastOpponentId = readSafeId(input.lastOpponentId);
+    const match = await nextStreakBattle(lookup.session.db, {
+      currentMatchId,
       rikishiId,
-      userId: session.userId,
+      userId: lookup.session.userId,
       lastOpponentId,
     });
 

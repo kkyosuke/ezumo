@@ -31,6 +31,8 @@ import { computeWinRate, evaluateMatchProgression } from "./rules";
 type RikishiRow = typeof rikishi.$inferSelect;
 type MatchRow = typeof matches.$inferSelect;
 
+const IN_ARRAY_CHUNK_SIZE = 50;
+
 export class SumoServiceError extends Error {
   readonly status: number;
 
@@ -91,8 +93,7 @@ function toRikishiDto(row: RikishiRow): RikishiPublicDto {
 }
 
 function parseReplayJson(raw: string): MatchReplayData {
-  const parsed = JSON.parse(raw) as MatchReplayData;
-  return parsed;
+  return JSON.parse(raw) as MatchReplayData;
 }
 
 export async function ensureNpcSeeded(db: AppDatabase, now: Date = new Date()): Promise<void> {
@@ -146,6 +147,7 @@ export async function ensureNpcSeeded(db: AppDatabase, now: Date = new Date()): 
     }),
   );
 
+  // Single-row statements stay well under Cloudflare D1's 100 bind-variable limit per SQL query
   const batchStatements: BatchItem<"sqlite">[] = [
     ...rikishiValues.map((row) => db.insert(rikishi).values(row).onConflictDoNothing()),
     ...yokozunaHistoryValues.map((row) =>
@@ -160,15 +162,22 @@ function pickYokozuna(list: readonly RikishiPublicDto[]): RikishiPublicDto | nul
   return list.find((r) => r.isYokozuna) ?? list[0] ?? null;
 }
 
+function queryClassRankings(db: AppDatabase, weightClass: WeightClass) {
+  return db
+    .select()
+    .from(rikishi)
+    .where(eq(rikishi.weightClass, weightClass))
+    .orderBy(desc(rikishi.isYokozuna), desc(rikishi.bestStreak), desc(rikishi.wins))
+    .limit(15);
+}
+
 export async function getBanzukeSummary(db: AppDatabase): Promise<BanzukeSummaryDto> {
   await ensureNpcSeeded(db);
 
-  const [allRikishi, hallRows, matchCountRows] = await Promise.all([
-    db
-      .select()
-      .from(rikishi)
-      .orderBy(desc(rikishi.isYokozuna), desc(rikishi.bestStreak), desc(rikishi.wins))
-      .limit(90),
+  const [lightRows, midRows, heavyRows, hallRows, matchCountRows] = await Promise.all([
+    queryClassRankings(db, "light"),
+    queryClassRankings(db, "mid"),
+    queryClassRankings(db, "heavy"),
     db
       .select()
       .from(yokozunaHistory)
@@ -178,17 +187,9 @@ export async function getBanzukeSummary(db: AppDatabase): Promise<BanzukeSummary
     db.select({ count: sql<number>`count(*)` }).from(matches),
   ]);
 
-  const grouped: Record<WeightClass, RikishiPublicDto[]> = {
-    light: [],
-    mid: [],
-    heavy: [],
-  };
-  for (const row of allRikishi) {
-    const dto = toRikishiDto(row);
-    if (grouped[dto.weightClass].length < 15) {
-      grouped[dto.weightClass].push(dto);
-    }
-  }
+  const light = lightRows.map(toRikishiDto);
+  const mid = midRows.map(toRikishiDto);
+  const heavy = heavyRows.map(toRikishiDto);
 
   const kinboshiHall: KinboshiHallEntryDto[] = hallRows
     .filter((row) => row.defeatedByMatchId && row.defeatedByName && row.defeatedByAuthor)
@@ -210,9 +211,9 @@ export async function getBanzukeSummary(db: AppDatabase): Promise<BanzukeSummary
 
   return {
     byClass: {
-      light: { yokozuna: pickYokozuna(grouped.light), rankings: grouped.light },
-      mid: { yokozuna: pickYokozuna(grouped.mid), rankings: grouped.mid },
-      heavy: { yokozuna: pickYokozuna(grouped.heavy), rankings: grouped.heavy },
+      light: { yokozuna: pickYokozuna(light), rankings: light },
+      mid: { yokozuna: pickYokozuna(mid), rankings: mid },
+      heavy: { yokozuna: pickYokozuna(heavy), rankings: heavy },
     },
     kinboshiHall,
     totalMatches: Number(matchCountRows[0]?.count ?? 0),
@@ -232,7 +233,6 @@ export async function getMatchById(
   db: AppDatabase,
   matchId: string,
 ): Promise<MatchDetailDto | null> {
-  await ensureNpcSeeded(db);
   const matchRows = await db.select().from(matches).where(eq(matches.id, matchId)).limit(1);
   const row = matchRows[0];
   if (!row) {
@@ -349,6 +349,89 @@ async function resolveTargetMaxInkCap(
   return {};
 }
 
+function buildKinboshiCasStatements(options: {
+  readonly db: AppDatabase;
+  readonly matchId: string;
+  readonly battleClass: WeightClass;
+  readonly defenderId: string;
+  readonly challengerId: string;
+  readonly challengerName: string;
+  readonly challengerAuthor: string;
+  readonly challengerStrokesJson: string;
+  readonly kimarite: Kimarite;
+  readonly now: Date;
+}): BatchItem<"sqlite">[] {
+  const { db, matchId, battleClass, defenderId, challengerId } = options;
+  const wonCas = sql`EXISTS (SELECT 1 FROM rikishi WHERE id = ${defenderId} AND first_defeated_by_match_id = ${matchId})`;
+
+  return [
+    // Step 1: Atomic first-defeat CAS claim on undefeated Yokozuna
+    db
+      .update(rikishi)
+      .set({
+        isYokozuna: false,
+        firstDefeatedByMatchId: matchId,
+        firstDefeatedByRikishiId: challengerId,
+        firstDefeatedByName: options.challengerName,
+        firstDefeatedByAuthor: options.challengerAuthor,
+        firstDefeatedByStrokesJson: options.challengerStrokesJson,
+        updatedAt: options.now,
+      })
+      .where(
+        and(
+          eq(rikishi.id, defenderId),
+          eq(rikishi.isYokozuna, true),
+          isNull(rikishi.firstDefeatedByMatchId),
+        ),
+      ),
+    // Step 2: Only if this match won the CAS, demote any other Yokozuna in the class
+    db
+      .update(rikishi)
+      .set({ isYokozuna: false, updatedAt: options.now })
+      .where(
+        and(
+          eq(rikishi.weightClass, battleClass),
+          eq(rikishi.isYokozuna, true),
+          ne(rikishi.id, challengerId),
+          wonCas,
+        ),
+      ),
+    // Step 3: Only if this match won the CAS, promote challenger & increment kinboshiCount
+    db
+      .update(rikishi)
+      .set({
+        isYokozuna: true,
+        kinboshiCount: sql`${rikishi.kinboshiCount} + 1`,
+        updatedAt: options.now,
+      })
+      .where(and(eq(rikishi.id, challengerId), wonCas)),
+    // Step 4: Only if this match won the CAS, mark match as Kinboshi
+    db
+      .update(matches)
+      .set({ isKinboshi: true })
+      .where(and(eq(matches.id, matchId), wonCas)),
+    // Step 5: Only if this match won the CAS, close defender's yokozuna_history entry
+    db
+      .update(yokozunaHistory)
+      .set({
+        defeatedByMatchId: matchId,
+        defeatedByRikishiId: challengerId,
+        defeatedByName: options.challengerName,
+        defeatedByAuthor: options.challengerAuthor,
+        defeatedByStrokesJson: options.challengerStrokesJson,
+        kimarite: options.kimarite,
+        defeatedAt: options.now,
+      })
+      .where(
+        and(
+          eq(yokozunaHistory.yokozunaRikishiId, defenderId),
+          isNull(yokozunaHistory.defeatedByMatchId),
+          wonCas,
+        ),
+      ),
+  ];
+}
+
 export interface EnterAndBattleInput {
   readonly mode: MatchMode;
   readonly rawStrokes: unknown;
@@ -408,10 +491,19 @@ export async function enterAndBattle(
   });
 
   const challengerWon = sim.winnerSide === "east";
-  const wasUndefeatedYokozuna = defender.isYokozuna && defender.firstDefeatedByMatchId === null;
-  const isKinboshi = challengerWon && wasUndefeatedYokozuna;
+  const progression = evaluateMatchProgression({
+    challengerWon,
+    challengerCurrentStreak: 0,
+    challengerBestStreak: 0,
+    challengerIsYokozuna: false,
+    defenderIsYokozuna: defender.isYokozuna,
+    defenderAlreadyDefeated: defender.firstDefeatedByMatchId !== null,
+    currentYokozunaBestStreak: null,
+  });
+
   const matchId = generateId("mt");
   const replayJson = JSON.stringify(sim.replay);
+  const shouldNotifyDefender = defender.userId !== null && defender.userId !== input.userId;
 
   const challengerRow: typeof rikishi.$inferInsert = {
     id: challengerId,
@@ -427,13 +519,13 @@ export async function enterAndBattle(
     isNpc: false,
     wins: challengerWon ? 1 : 0,
     losses: challengerWon ? 0 : 1,
-    currentStreak: challengerWon ? 1 : 0,
-    bestStreak: challengerWon ? 1 : 0,
+    currentStreak: progression.nextCurrentStreak,
+    bestStreak: progression.nextBestStreak,
     defenseWins: 0,
     defenseLosses: 0,
     unreadDefenses: 0,
-    isYokozuna: isKinboshi,
-    kinboshiCount: isKinboshi ? 1 : 0,
+    isYokozuna: false,
+    kinboshiCount: 0,
     createdAt: now,
     updatedAt: now,
   };
@@ -450,7 +542,7 @@ export async function enterAndBattle(
     kimarite: sim.kimarite,
     durationMs: sim.durationMs,
     seed,
-    isKinboshi,
+    isKinboshi: false,
     replayJson,
     createdAt: now,
   };
@@ -465,68 +557,60 @@ export async function enterAndBattle(
         losses: challengerWon ? sql`${rikishi.losses} + 1` : rikishi.losses,
         defenseWins: challengerWon ? rikishi.defenseWins : sql`${rikishi.defenseWins} + 1`,
         defenseLosses: challengerWon ? sql`${rikishi.defenseLosses} + 1` : rikishi.defenseLosses,
-        unreadDefenses: defender.userId
+        unreadDefenses: shouldNotifyDefender
           ? sql`${rikishi.unreadDefenses} + 1`
           : rikishi.unreadDefenses,
-        isYokozuna: isKinboshi ? false : defender.isYokozuna,
         updatedAt: now,
       })
       .where(eq(rikishi.id, defender.id)),
   ];
 
-  if (isKinboshi) {
-    // First-come CAS: only stamps firstDefeatedBy* when still undefeated
+  if (progression.isKinboshi) {
     statements.push(
-      db
-        .update(rikishi)
-        .set({
-          firstDefeatedByMatchId: matchId,
-          firstDefeatedByRikishiId: challengerId,
-          firstDefeatedByName: name,
-          firstDefeatedByAuthor: authorName,
-          firstDefeatedByStrokesJson: strokesJson,
-        })
-        .where(and(eq(rikishi.id, defender.id), isNull(rikishi.firstDefeatedByMatchId))),
-      db
-        .update(yokozunaHistory)
-        .set({
-          defeatedByMatchId: matchId,
-          defeatedByRikishiId: challengerId,
-          defeatedByName: name,
-          defeatedByAuthor: authorName,
-          defeatedByStrokesJson: strokesJson,
-          kimarite: sim.kimarite,
-          defeatedAt: now,
-        })
-        .where(
-          and(
-            eq(yokozunaHistory.yokozunaRikishiId, defender.id),
-            isNull(yokozunaHistory.defeatedByMatchId),
-          ),
-        ),
-      db.insert(yokozunaHistory).values({
-        id: generateId("yh"),
-        weightClass: battleClass,
-        yokozunaRikishiId: challengerId,
-        yokozunaName: name,
-        yokozunaAuthor: authorName,
-        yokozunaStrokesJson: strokesJson,
-        peakStreak: 1,
-        crownedAt: now,
+      ...buildKinboshiCasStatements({
+        db,
+        matchId,
+        battleClass,
+        defenderId: defender.id,
+        challengerId,
+        challengerName: name,
+        challengerAuthor: authorName,
+        challengerStrokesJson: strokesJson,
+        kimarite: sim.kimarite,
+        now,
       }),
     );
   }
 
-  await db.batch(statements as [(typeof statements)[0], ...typeof statements]);
+  await db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 
   const saved = await getMatchById(db, matchId);
   if (!saved) {
     throw new SumoServiceError("取組結果の保存確認に失敗しました", 500);
   }
+
+  // Record new Yokozuna crown in history ONLY if the atomic CAS actually promoted this challenger
+  if (saved.isKinboshi && saved.east.isYokozuna) {
+    await db
+      .insert(yokozunaHistory)
+      .values({
+        id: `yh_${matchId}`,
+        weightClass: battleClass,
+        yokozunaRikishiId: challengerId,
+        yokozunaName: name,
+        yokozunaAuthor: authorName,
+        yokozunaStrokesJson: strokesJson,
+        peakStreak: saved.east.bestStreak,
+        crownedAt: now,
+      })
+      .onConflictDoNothing();
+  }
+
   return saved;
 }
 
 export interface NextStreakBattleInput {
+  readonly currentMatchId?: string | null;
   readonly rikishiId: string;
   readonly userId: string;
   readonly lastOpponentId?: string | null;
@@ -558,6 +642,17 @@ export async function nextStreakBattle(
     throw new SumoServiceError("連勝が終了しています。新しい力士を描いてください", 400);
   }
 
+  if (input.currentMatchId) {
+    const prevMatchRows = await db
+      .select({ challengerId: matches.challengerId })
+      .from(matches)
+      .where(eq(matches.id, input.currentMatchId))
+      .limit(1);
+    if (!prevMatchRows[0] || prevMatchRows[0].challengerId !== challenger.id) {
+      throw new SumoServiceError("取組ページと力士が一致しません", 403);
+    }
+  }
+
   const battleClass = isWeightClass(challenger.weightClass) ? challenger.weightClass : "mid";
   const defender = await resolveDefender({
     db,
@@ -584,6 +679,7 @@ export async function nextStreakBattle(
     .where(and(eq(rikishi.weightClass, battleClass), eq(rikishi.isYokozuna, true)))
     .limit(1);
   const currentYoko = currentYokoRows[0];
+
   const progression = evaluateMatchProgression({
     challengerWon,
     challengerCurrentStreak: challenger.currentStreak,
@@ -593,13 +689,33 @@ export async function nextStreakBattle(
     defenderAlreadyDefeated: defender.firstDefeatedByMatchId !== null,
     currentYokozunaBestStreak: currentYoko?.bestStreak ?? null,
   });
-  const newCurrentStreak = progression.nextCurrentStreak;
-  const newBestStreak = progression.nextBestStreak;
-  const isKinboshi = progression.isKinboshi;
-  const promotesToYokozuna = progression.promotesToYokozuna;
+
+  // Optimistic CAS claim: prevents double-tap / concurrent streak resurrection & preserves concurrent defense counters
+  const claimResult = await db
+    .update(rikishi)
+    .set({
+      wins: challengerWon ? sql`${rikishi.wins} + 1` : rikishi.wins,
+      losses: challengerWon ? rikishi.losses : sql`${rikishi.losses} + 1`,
+      currentStreak: progression.nextCurrentStreak,
+      bestStreak: sql`MAX(${rikishi.bestStreak}, ${progression.nextBestStreak})`,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(rikishi.id, challenger.id),
+        eq(rikishi.userId, input.userId),
+        eq(rikishi.currentStreak, challenger.currentStreak),
+        sql`${rikishi.currentStreak} > 0`,
+      ),
+    );
+
+  if ((claimResult.meta?.changes ?? 0) !== 1) {
+    throw new SumoServiceError("連戦が同時実行されました。最新の結果を確認してください", 409);
+  }
 
   const matchId = generateId("mt");
   const replayJson = JSON.stringify(sim.replay);
+  const shouldNotifyDefender = defender.userId !== null && defender.userId !== input.userId;
 
   const statements: BatchItem<"sqlite">[] = [
     db.insert(matches).values({
@@ -614,22 +730,10 @@ export async function nextStreakBattle(
       kimarite: sim.kimarite,
       durationMs: sim.durationMs,
       seed,
-      isKinboshi,
+      isKinboshi: false,
       replayJson,
       createdAt: now,
     }),
-    db
-      .update(rikishi)
-      .set({
-        wins: challengerWon ? challenger.wins + 1 : challenger.wins,
-        losses: challengerWon ? challenger.losses : challenger.losses + 1,
-        currentStreak: newCurrentStreak,
-        bestStreak: newBestStreak,
-        isYokozuna: promotesToYokozuna ? true : challenger.isYokozuna,
-        kinboshiCount: isKinboshi ? challenger.kinboshiCount + 1 : challenger.kinboshiCount,
-        updatedAt: now,
-      })
-      .where(eq(rikishi.id, challenger.id)),
     db
       .update(rikishi)
       .set({
@@ -637,75 +741,53 @@ export async function nextStreakBattle(
         losses: challengerWon ? sql`${rikishi.losses} + 1` : rikishi.losses,
         defenseWins: challengerWon ? rikishi.defenseWins : sql`${rikishi.defenseWins} + 1`,
         defenseLosses: challengerWon ? sql`${rikishi.defenseLosses} + 1` : rikishi.defenseLosses,
-        unreadDefenses: defender.userId
+        unreadDefenses: shouldNotifyDefender
           ? sql`${rikishi.unreadDefenses} + 1`
           : rikishi.unreadDefenses,
-        isYokozuna:
-          promotesToYokozuna && defender.id === currentYoko?.id ? false : defender.isYokozuna,
         updatedAt: now,
       })
       .where(eq(rikishi.id, defender.id)),
   ];
 
-  if (promotesToYokozuna && currentYoko && currentYoko.id !== defender.id) {
+  if (progression.isKinboshi) {
+    statements.push(
+      ...buildKinboshiCasStatements({
+        db,
+        matchId,
+        battleClass,
+        defenderId: defender.id,
+        challengerId: challenger.id,
+        challengerName: challenger.name,
+        challengerAuthor: challenger.authorName,
+        challengerStrokesJson: challenger.strokesJson,
+        kimarite: sim.kimarite,
+        now,
+      }),
+    );
+  } else if (progression.promotesToYokozuna) {
+    const surpassedSql = sql`NOT EXISTS (SELECT 1 FROM rikishi WHERE weight_class = ${battleClass} AND is_yokozuna = 1 AND id != ${challenger.id} AND best_streak >= ${progression.nextBestStreak})`;
     statements.push(
       db
         .update(rikishi)
         .set({ isYokozuna: false, updatedAt: now })
-        .where(eq(rikishi.id, currentYoko.id)),
-    );
-  }
-
-  if (isKinboshi) {
-    statements.push(
-      db
-        .update(rikishi)
-        .set({
-          firstDefeatedByMatchId: matchId,
-          firstDefeatedByRikishiId: challenger.id,
-          firstDefeatedByName: challenger.name,
-          firstDefeatedByAuthor: challenger.authorName,
-          firstDefeatedByStrokesJson: challenger.strokesJson,
-        })
-        .where(and(eq(rikishi.id, defender.id), isNull(rikishi.firstDefeatedByMatchId))),
-      db
-        .update(yokozunaHistory)
-        .set({
-          defeatedByMatchId: matchId,
-          defeatedByRikishiId: challenger.id,
-          defeatedByName: challenger.name,
-          defeatedByAuthor: challenger.authorName,
-          defeatedByStrokesJson: challenger.strokesJson,
-          kimarite: sim.kimarite,
-          defeatedAt: now,
-        })
         .where(
           and(
-            eq(yokozunaHistory.yokozunaRikishiId, defender.id),
-            isNull(yokozunaHistory.defeatedByMatchId),
+            eq(rikishi.weightClass, battleClass),
+            eq(rikishi.isYokozuna, true),
+            ne(rikishi.id, challenger.id),
+            surpassedSql,
           ),
         ),
-    );
-  }
-
-  if (promotesToYokozuna) {
-    statements.push(
-      db.insert(yokozunaHistory).values({
-        id: generateId("yh"),
-        weightClass: battleClass,
-        yokozunaRikishiId: challenger.id,
-        yokozunaName: challenger.name,
-        yokozunaAuthor: challenger.authorName,
-        yokozunaStrokesJson: challenger.strokesJson,
-        peakStreak: newBestStreak,
-        crownedAt: now,
-      }),
+      db
+        .update(rikishi)
+        .set({ isYokozuna: true, updatedAt: now })
+        .where(and(eq(rikishi.id, challenger.id), surpassedSql)),
     );
   } else if (challenger.isYokozuna && challengerWon) {
     statements.push(
       db
         .update(yokozunaHistory)
-        .set({ peakStreak: newBestStreak })
+        .set({ peakStreak: sql`MAX(${yokozunaHistory.peakStreak}, ${progression.nextBestStreak})` })
         .where(
           and(
             eq(yokozunaHistory.yokozunaRikishiId, challenger.id),
@@ -715,12 +797,29 @@ export async function nextStreakBattle(
     );
   }
 
-  await db.batch(statements as [(typeof statements)[0], ...typeof statements]);
+  await db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 
   const saved = await getMatchById(db, matchId);
   if (!saved) {
     throw new SumoServiceError("連戦結果の保存確認に失敗しました", 500);
   }
+
+  if (!challenger.isYokozuna && saved.east.isYokozuna) {
+    await db
+      .insert(yokozunaHistory)
+      .values({
+        id: `yh_${matchId}`,
+        weightClass: battleClass,
+        yokozunaRikishiId: challenger.id,
+        yokozunaName: challenger.name,
+        yokozunaAuthor: challenger.authorName,
+        yokozunaStrokesJson: challenger.strokesJson,
+        peakStreak: saved.east.bestStreak,
+        crownedAt: now,
+      })
+      .onConflictDoNothing();
+  }
+
   return saved;
 }
 
@@ -767,13 +866,21 @@ export async function getMyBeya(
     };
   }
 
-  const [myRows, defMatchRows, kinboshiMatchRows] = await Promise.all([
+  const [myRows, aggRows, defMatchRows, kinboshiMatchRows] = await Promise.all([
     db
       .select()
       .from(rikishi)
       .where(eq(rikishi.userId, options.userId))
       .orderBy(desc(rikishi.createdAt))
       .limit(20),
+    db
+      .select({
+        unreadDefenses: sql<number>`coalesce(sum(${rikishi.unreadDefenses}), 0)`,
+        totalDefenseWins: sql<number>`coalesce(sum(${rikishi.defenseWins}), 0)`,
+        totalDefenseLosses: sql<number>`coalesce(sum(${rikishi.defenseLosses}), 0)`,
+      })
+      .from(rikishi)
+      .where(eq(rikishi.userId, options.userId)),
     db
       .select()
       .from(matches)
@@ -798,24 +905,22 @@ export async function getMyBeya(
     rikishiById.set(r.id, r);
   }
   const missingIds = Array.from(relatedIds).filter((id) => !rikishiById.has(id));
-  if (missingIds.length > 0) {
-    const fetched = await db.select().from(rikishi).where(inArray(rikishi.id, missingIds));
+  for (let i = 0; i < missingIds.length; i += IN_ARRAY_CHUNK_SIZE) {
+    const chunk = missingIds.slice(i, i + IN_ARRAY_CHUNK_SIZE);
+    const fetched = await db.select().from(rikishi).where(inArray(rikishi.id, chunk));
     for (const r of fetched) {
       rikishiById.set(r.id, r);
     }
   }
 
-  const unreadDefenses = myRows.reduce((sum, r) => sum + r.unreadDefenses, 0);
-  const totalDefenseWins = myRows.reduce((sum, r) => sum + r.defenseWins, 0);
-  const totalDefenseLosses = myRows.reduce((sum, r) => sum + r.defenseLosses, 0);
-
+  const agg = aggRows[0];
   return {
     authenticated: true,
     isAnonymous: options.isAnonymous,
     googleLinkEnabled: options.googleLinkEnabled,
-    unreadDefenses,
-    totalDefenseWins,
-    totalDefenseLosses,
+    unreadDefenses: Number(agg?.unreadDefenses ?? 0),
+    totalDefenseWins: Number(agg?.totalDefenseWins ?? 0),
+    totalDefenseLosses: Number(agg?.totalDefenseLosses ?? 0),
     myRikishi: myRows.map(toRikishiDto),
     defenseLogs: toDefenseLogEntries(defMatchRows, rikishiById),
     earnedKinboshi: toDefenseLogEntries(kinboshiMatchRows, rikishiById),
