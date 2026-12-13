@@ -1,0 +1,8 @@
+config:
+  paper-sumo-infra:environment: prd
+  paper-sumo-infra:deployWorker: true
+  paper-sumo-infra:workerName: paper-sumo-prd
+  paper-sumo-infra:customDomain: paper-sumo.kyosuke.dev
+  paper-sumo-infra:zoneName: kyosuke.dev
+  paper-sumo-infra:siteUrl: https://paper-sumo.kyosuke.dev
+  paper-sumo-infra:d1DatabaseName: paper-sumo-prd

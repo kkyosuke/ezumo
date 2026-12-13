@@ -1,0 +1,53 @@
+{
+  "name": "paper-sumo-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "config:generate": "bun ./scripts/generate-wrangler.ts",
+    "dev": "bun run config:generate && next dev",
+    "build": "next build",
+    "build:worker": "bun run config:generate && opennextjs-cloudflare build && opennextjs-cloudflare populateCache local && bun ./scripts/bundle-worker.ts",
+    "preview": "bun run config:generate && opennextjs-cloudflare preview",
+    "lint": "oxlint --deny-warnings",
+    "format": "bun fmt --no-script",
+    "format:check": "bun fmt --no-script --check",
+    "typecheck": "next typegen && bun check --no-script && tsc --noEmit",
+    "test": "bun run test:unit && bun run test:scenario",
+    "test:unit": "bun test src scripts",
+    "test:scenario": "bun test tests/scenarios",
+    "test:e2e": "bun run db:migrate:local && playwright test",
+    "test:mutation": "stryker run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "bun run config:generate && wrangler d1 migrations apply DB --local"
+  },
+  "dependencies": {
+    "better-auth": "1.7.30",
+    "drizzle-orm": "0.45.4",
+    "matter-js": "0.20.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "1.20.20",
+    "@playwright/test": "1.66.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@types/bun": "1.4.5",
+    "@types/matter-js": "0.20.2",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "drizzle-kit": "0.31.11",
+    "oxlint": "1.97.0",
+    "typescript": "7.0.2",
+    "wrangler": "4.172.1"
+  },
+  "overrides": {
+    "esbuild": "0.28.2",
+    "minimatch": "11.0.12",
+    "qs": "6.17.2",
+    "terser": "5.51.4"
+  }
+}

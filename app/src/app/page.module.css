@@ -1,0 +1,97 @@
+.hero {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 20px 16px;
+  gap: 12px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background-color: var(--sumo-gold-soft);
+  color: var(--sumo-ink);
+  border: 1.5px solid var(--sumo-border);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--sumo-font-display);
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.lead {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--sumo-ink-muted);
+  max-width: 34ch;
+}
+
+.classes {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.classItem {
+  padding: 8px 6px;
+  background-color: var(--sumo-bg);
+  border: var(--sumo-soft-border);
+  font-size: 0.75rem;
+}
+
+.className {
+  font-weight: 800;
+  font-size: 0.875rem;
+  color: var(--sumo-ink);
+}
+
+.classHint {
+  color: var(--sumo-ink-muted);
+  margin-top: 2px;
+}
+
+.cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--sumo-cta-height);
+  padding: 10px 16px;
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.ctaSub {
+  font-size: 0.75rem;
+  font-weight: 500;
+  margin-top: 2px;
+}

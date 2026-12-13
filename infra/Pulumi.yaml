@@ -1,0 +1,7 @@
+name: paper-sumo-infra
+description: Cloudflare Workers, D1, and custom domain IaC for paper-sumo
+runtime:
+  name: nodejs
+  options:
+    typescript: false
+main: dist/index.js

@@ -1,0 +1,11 @@
+[fmt]
+printWidth = 100
+tabWidth = 2
+useTabs = false
+semi = true
+singleQuote = false
+trailingComma = "all"
+
+[test]
+root = "."
+pathIgnorePatterns = ["tests/e2e/**", ".stryker-tmp/**"]

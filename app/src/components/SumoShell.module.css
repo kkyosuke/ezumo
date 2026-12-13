@@ -1,0 +1,97 @@
+.viewport {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  background-color: var(--sumo-bg-deep);
+}
+
+.frame {
+  width: 100%;
+  max-width: var(--sumo-max-width);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--sumo-bg);
+  border-left: var(--sumo-soft-border);
+  border-right: var(--sumo-soft-border);
+  overflow: hidden;
+}
+
+.header {
+  height: 54px;
+  min-height: 54px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background-color: var(--sumo-paper);
+  border-bottom: var(--sumo-frame-border);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--sumo-touch-min);
+  font-family: var(--sumo-font-display);
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--sumo-ink);
+}
+
+.stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border: 1.5px solid var(--sumo-vermilion-dk);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 12px;
+  gap: 10px;
+}
+
+@media (max-height: 620px) {
+  .viewport {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .frame {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .main {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 460px) {
+  .frame {
+    border-left: none;
+    border-right: none;
+  }
+}

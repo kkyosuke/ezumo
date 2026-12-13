@@ -1,0 +1,23 @@
+# Source of truth for shared Cloudflare Workers runtime configuration.
+# Wrangler cannot read YAML directly; run `bun run config:generate` in `app/` to generate `app/wrangler.jsonc`.
+# NEVER put secrets in this file.
+$schema: node_modules/wrangler/config-schema.json
+name: paper-sumo-app
+main: .open-next/worker.js
+compatibility_date: "2026-12-01"
+compatibility_flags:
+  - nodejs_compat
+  - global_fetch_strictly_public
+assets:
+  directory: .open-next/assets
+  binding: ASSETS
+d1_databases:
+  - binding: DB
+    database_name: paper-sumo-local
+    database_id: 00000000-0000-0000-0000-000000000000
+    migrations_dir: drizzle
+services:
+  - binding: WORKER_SELF_REFERENCE
+    service: paper-sumo-app
+observability:
+  enabled: true

@@ -1,0 +1,50 @@
+/* Paper Sumo Design Tokens — Washi / Sumi / Shuin / Dohyo palette (WCAG AA verified) + U1 SP-first sizing */
+:root {
+  /* Palette */
+  --sumo-bg: #f4ece0;
+  --sumo-bg-deep: #e8dcc8;
+  --sumo-paper: #fffdf8;
+  --sumo-paper-alt: #f0e6d4;
+  --sumo-ink: #1f1916;
+  --sumo-ink-muted: #5c5047;
+  --sumo-border: #2a211c;
+  --sumo-border-soft: #c7b69b;
+  --sumo-white: #ffffff;
+
+  /* Accents */
+  --sumo-vermilion: #c62828;
+  --sumo-vermilion-dk: #8f1a1a;
+  --sumo-gold: #e5a000;
+  --sumo-gold-soft: #fff3cc;
+  --sumo-dohyo: #d8be89;
+  --sumo-dohyo-edge: #a67c37;
+  --sumo-green: #1e7f55;
+  --sumo-blue: #1a5dc9;
+  --sumo-blue-dk: #144496;
+
+  /* Ink Materials */
+  --ink-black: #1f1916;
+  --ink-rubber: #c62828;
+  --ink-ice: #1a5dc9;
+
+  /* Borders & Paper Shadows */
+  --sumo-frame-border: 2.5px solid var(--sumo-border);
+  --sumo-soft-border: 1.5px solid var(--sumo-border-soft);
+  --sumo-shadow: 0 3px 0 var(--sumo-border);
+  --sumo-shadow-sm: 0 2px 0 var(--sumo-border);
+
+  /* Focus ring */
+  --sumo-focus-ring: 3px solid var(--sumo-blue-dk);
+
+  /* Typography */
+  --sumo-font-display: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif;
+  --sumo-font-ui:
+    "Hiragino Kaku Gothic ProN", "BIZ UDPGothic", "Yu Gothic", "Noto Sans JP", system-ui,
+    -apple-system, sans-serif;
+
+  /* U1 SP-First Sizing */
+  --sumo-max-width: 460px;
+  --sumo-touch-min: 44px;
+  --sumo-cta-height: 64px;
+  --sumo-gap: 8px;
+}
