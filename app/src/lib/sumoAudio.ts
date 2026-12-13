@@ -87,10 +87,14 @@ function scheduleTone(
 
   osc.connect(gain);
   gain.connect(ctx.destination);
-  osc.onended = () => {
-    osc.disconnect();
-    gain.disconnect();
-  };
+  osc.addEventListener(
+    "ended",
+    () => {
+      osc.disconnect();
+      gain.disconnect();
+    },
+    { once: true },
+  );
   osc.start(now);
   osc.stop(now + options.duration + 0.02);
 }

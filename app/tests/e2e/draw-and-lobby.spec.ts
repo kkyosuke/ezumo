@@ -108,26 +108,48 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     // Draw base stroke in black
     await drawSumoStroke(page, 0.15, 0.85, 0.82);
     // Switch to rubber (red) and draw upper arch
-    await page.getByRole("radio", { name: "赤・ゴム" }).click();
+    await page.getByRole("button", { name: "赤・ゴム" }).click();
     await drawSumoStroke(page, 0.2, 0.8, 0.55);
     // Switch to ice (blue) and draw shoulder bar
-    await page.getByRole("radio", { name: "青・氷" }).click();
+    await page.getByRole("button", { name: "青・氷" }).click();
     await drawSumoStroke(page, 0.25, 0.75, 0.32);
 
     // Ink meter & class badge should update and enable CTA
     await expect(page.getByTestId("draw-class-label")).not.toHaveText("もっと描こう");
     await expect(page.getByTestId("draw-complete-btn")).toBeEnabled();
 
-    // Run 1.5s local trial drop
+    // Accidental single tap on canvas must be pruned and NOT break server validation
+    const canvasBox = await page.getByTestId("draw-canvas").boundingBox();
+    expect(canvasBox).not.toBeNull();
+    if (canvasBox) {
+      await page.mouse.click(
+        canvasBox.x + canvasBox.width * 0.5,
+        canvasBox.y + canvasBox.height * 0.2,
+      );
+    }
+
+    // Run 1.5s local trial drop (lazily loads matter-js on demand)
     await page.getByRole("button", { name: "試落" }).click();
     await expect(page.getByTestId("trial-verdict")).toBeVisible();
 
-    // Open S4 confirm sheet and enter battle
+    // Open S4 confirm sheet and type sequentially to verify SumoDialog never steals focus on re-render
     await page.getByTestId("draw-complete-btn").click();
     await expect(page.getByRole("dialog", { name: "土俵入り確認" })).toBeVisible();
 
-    await page.getByRole("textbox", { name: /しこ名/ }).fill("テスト乃山");
-    await page.getByRole("textbox", { name: /親方名/ }).fill("検証親方");
+    const shikonaInput = page.getByRole("textbox", { name: /しこ名/ });
+    await shikonaInput.click();
+    await shikonaInput.fill("");
+    await shikonaInput.pressSequentially("テスト乃山");
+    await expect(shikonaInput).toBeFocused();
+    await expect(shikonaInput).toHaveValue("テスト乃山");
+
+    const authorInput = page.getByRole("textbox", { name: /親方名/ });
+    await authorInput.click();
+    await authorInput.fill("");
+    await authorInput.pressSequentially("検証親方");
+    await expect(authorInput).toBeFocused();
+    await expect(authorInput).toHaveValue("検証親方");
+
     await page.getByTestId("start-battle-btn").click();
 
     // Wait for Server Action to run Matter.js on worker + write D1 + redirect to /battle/mt_*
@@ -142,7 +164,7 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     expect(sessionCookie?.httpOnly).toBe(true);
   });
 
-  test("enforces Yokozuna weight class ink cap and opponent comparison toggle in S3", async ({
+  test("enforces Yokozuna weight class ink cap, opponent comparison toggle, and invalid challenge target fallback", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 667 });
@@ -168,5 +190,13 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     expect(match).not.toBeNull();
     expect(Number(match?.[1] ?? 999)).toBeLessThanOrEqual(30);
     await expect(page.getByTestId("draw-class-label")).toHaveText("軽量級");
+
+    // Invalid challenge target falls back cleanly to streak mode and still submits
+    await page.goto("/draw?mode=challenge&target=nonexistent_rikishi_999");
+    await expect(page.getByTestId("draw-mode-caption")).toContainText("勝ち抜き場所");
+    await drawSumoStroke(page, 0.15, 0.85, 0.8);
+    await page.getByTestId("draw-complete-btn").click();
+    await page.getByTestId("start-battle-btn").click();
+    await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
   });
 });

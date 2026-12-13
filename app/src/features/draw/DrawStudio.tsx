@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RikishiPreview } from "@/components/RikishiPreview";
 import { SumoDialog } from "@/components/SumoDialog";
 import { readSavedAuthorName, saveAuthorName } from "@/lib/authorStorage";
-import { runClientTrialDrop, type TrialDropFrame } from "@/lib/clientTrialPhysics";
+import type { TrialDropFrame } from "@/lib/clientTrialPhysics";
 import {
   analyzeStrokes,
   DRAW_CANVAS_SIZE,
@@ -71,6 +71,7 @@ export function DrawStudio({
   const [trialVerdict, setTrialVerdict] = useState<string | null>(null);
   const [trialPose, setTrialPose] = useState<TrialDropFrame | null>(null);
   const trialRafRef = useRef<number | null>(null);
+  const trialRunIdRef = useRef(0);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [shikona, setShikona] = useState(initialShikona);
@@ -78,9 +79,11 @@ export function DrawStudio({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const drawingRef = useRef(false);
+  const strokesRef = useRef<InkStroke[]>([]);
+  const activePointerIdRef = useRef<number | null>(null);
   const activeLengthRef = useRef(0);
   const lastClassRef = useRef<WeightClass | null>(null);
+  const authorLoadedRef = useRef(false);
 
   const maxInkPercent = useMemo(() => {
     if (mode === "challenge" && targetOpponent) {
@@ -96,11 +99,6 @@ export function DrawStudio({
   const analysis = useMemo(() => analyzeStrokes(strokes), [strokes]);
 
   useEffect(() => {
-    setAuthorName(readSavedAuthorName());
-  }, []);
-
-  useEffect(() => {
-    activeLengthRef.current = analysis.totalLengthPx;
     if (
       analysis.weightClass &&
       lastClassRef.current &&
@@ -109,9 +107,10 @@ export function DrawStudio({
       playSumoSfx("classUp");
     }
     lastClassRef.current = analysis.weightClass;
-  }, [analysis.totalLengthPx, analysis.weightClass]);
+  }, [analysis.weightClass]);
 
   const cancelTrial = useCallback(() => {
+    trialRunIdRef.current += 1;
     if (trialRafRef.current !== null) {
       cancelAnimationFrame(trialRafRef.current);
       trialRafRef.current = null;
@@ -120,7 +119,14 @@ export function DrawStudio({
   }, []);
 
   useEffect(() => {
+    const handleVisibility = () => {
+      if (document.hidden) {
+        cancelTrial();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
       cancelTrial();
     };
   }, [cancelTrial]);
@@ -133,7 +139,7 @@ export function DrawStudio({
     }
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
-      const side = Math.max(180, Math.floor(Math.min(rect.width - 8, rect.height - 8)));
+      const side = Math.max(160, Math.floor(Math.min(rect.width - 8, rect.height - 8)));
       setCanvasCssSize(side);
     };
     updateSize();
@@ -166,6 +172,12 @@ export function DrawStudio({
     });
   }, [canvasCssSize, strokes, analysis, showCog, targetOpponent, showGhost, trialPose]);
 
+  const commitStrokes = useCallback((next: InkStroke[]) => {
+    strokesRef.current = next;
+    activeLengthRef.current = analyzeStrokes(next).totalLengthPx;
+    setStrokes(next);
+  }, []);
+
   const toCanvasCoord = (clientX: number, clientY: number): StrokePoint | null => {
     const canvas = canvasRef.current;
     if (!canvas) {
@@ -187,7 +199,10 @@ export function DrawStudio({
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (activeLengthRef.current >= maxLengthPx || strokes.length >= MAX_STROKES) {
+    if (activePointerIdRef.current !== null) {
+      return;
+    }
+    if (activeLengthRef.current >= maxLengthPx || strokesRef.current.length >= MAX_STROKES) {
       return;
     }
     const pt = toCanvasCoord(event.clientX, event.clientY);
@@ -196,83 +211,111 @@ export function DrawStudio({
     }
     cancelTrial();
     setTrialVerdict(null);
-    drawingRef.current = true;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setStrokes((prev) => [...prev, { mat: material, pts: [pt] }]);
+    activePointerIdRef.current = event.pointerId;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic/unsupported pointer capture errors in embedded webviews
+    }
+    const next: InkStroke[] = [...strokesRef.current, { mat: material, pts: [pt] }];
+    strokesRef.current = next;
+    setStrokes(next);
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) {
+    if (activePointerIdRef.current !== event.pointerId) {
       return;
     }
     const pt = toCanvasCoord(event.clientX, event.clientY);
     if (!pt) {
       return;
     }
-    setStrokes((prev) => {
-      const last = prev[prev.length - 1];
-      if (!last || last.pts.length >= MAX_POINTS_PER_STROKE) {
-        return prev;
+    const prev = strokesRef.current;
+    const last = prev[prev.length - 1];
+    if (!last || last.pts.length >= MAX_POINTS_PER_STROKE) {
+      return;
+    }
+    const prevPt = last.pts[last.pts.length - 1]!;
+    const segLen = Math.hypot(pt[0] - prevPt[0], pt[1] - prevPt[1]);
+    if (segLen < 3.5) {
+      return;
+    }
+
+    let nextPoint = pt;
+    let addedLen = segLen;
+    if (activeLengthRef.current + segLen > maxLengthPx) {
+      const remaining = maxLengthPx - activeLengthRef.current;
+      activePointerIdRef.current = null;
+      if (remaining <= 1) {
+        return;
       }
-      const prevPt = last.pts[last.pts.length - 1]!;
-      const segLen = Math.hypot(pt[0] - prevPt[0], pt[1] - prevPt[1]);
-      if (segLen < 3.5) {
-        return prev;
-      }
-      if (activeLengthRef.current + segLen > maxLengthPx) {
-        const remaining = maxLengthPx - activeLengthRef.current;
-        drawingRef.current = false;
-        if (remaining <= 1) {
-          return prev;
-        }
-        const ratio = remaining / segLen;
-        const clampedPt: StrokePoint = [
-          Math.round((prevPt[0] + (pt[0] - prevPt[0]) * ratio) * 10) / 10,
-          Math.round((prevPt[1] + (pt[1] - prevPt[1]) * ratio) * 10) / 10,
-        ];
-        activeLengthRef.current = maxLengthPx;
-        const updated = prev.slice(0, -1);
-        updated.push({ mat: last.mat, pts: [...last.pts, clampedPt] });
-        return updated;
-      }
-      activeLengthRef.current += segLen;
-      const updated = prev.slice(0, -1);
-      updated.push({ mat: last.mat, pts: [...last.pts, pt] });
-      return updated;
-    });
+      const ratio = remaining / segLen;
+      nextPoint = [
+        Math.round((prevPt[0] + (pt[0] - prevPt[0]) * ratio) * 10) / 10,
+        Math.round((prevPt[1] + (pt[1] - prevPt[1]) * ratio) * 10) / 10,
+      ];
+      addedLen = remaining;
+    }
+
+    activeLengthRef.current += addedLen;
+    const next: InkStroke[] = [
+      ...prev.slice(0, -1),
+      { mat: last.mat, pts: [...last.pts, nextPoint] },
+    ];
+    strokesRef.current = next;
+    setStrokes(next);
   };
 
-  const handlePointerEnd = () => {
-    drawingRef.current = false;
+  const finishActiveStroke = (pointerId?: number) => {
+    if (pointerId !== undefined && activePointerIdRef.current !== pointerId) {
+      return;
+    }
+    activePointerIdRef.current = null;
+    const prev = strokesRef.current;
+    if (prev.length === 0) {
+      return;
+    }
+    // Prune accidental single-point taps so invisible 1-point strokes never break server validation
+    const pruned = prev.filter((s) => s.pts.length >= 2);
+    if (pruned.length !== prev.length) {
+      commitStrokes(pruned);
+    }
+  };
+
+  const handlePointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    finishActiveStroke(event.pointerId);
   };
 
   const handleUndo = () => {
     cancelTrial();
     setTrialVerdict(null);
     playSumoSfx("tick");
-    setStrokes((prev) => {
-      const next = prev.slice(0, -1);
-      activeLengthRef.current = analyzeStrokes(next).totalLengthPx;
-      return next;
-    });
+    commitStrokes(strokesRef.current.slice(0, -1));
   };
 
   const handleClear = () => {
     cancelTrial();
     setTrialVerdict(null);
     playSumoSfx("tick");
-    activeLengthRef.current = 0;
-    setStrokes([]);
+    commitStrokes([]);
   };
 
-  const handleTrialDrop = () => {
-    if (!analysis.canEnter) {
+  const handleTrialDrop = async () => {
+    const validStrokes = strokesRef.current.filter((s) => s.pts.length >= 2);
+    if (!analysis.canEnter || validStrokes.length === 0) {
       setTrialVerdict(`インク ${MIN_INK_PERCENT}% 以上描いてから試そう！`);
       return;
     }
     cancelTrial();
+    const runId = trialRunIdRef.current;
     playSumoSfx("taiko");
-    const result = runClientTrialDrop(strokes);
+
+    const { runClientTrialDrop } = await import("@/lib/clientTrialPhysics");
+    if (trialRunIdRef.current !== runId) {
+      return;
+    }
+
+    const result = runClientTrialDrop(validStrokes);
     setTrialVerdict(result.verdict);
     if (result.frames.length === 0) {
       return;
@@ -282,19 +325,19 @@ export function DrawStudio({
       setTrialPose(result.frames[result.frames.length - 1] ?? null);
       return;
     }
-    let idx = 0;
-    const stepAnim = () => {
-      if (document.hidden) {
+    const startTime = performance.now();
+    const stepAnim = (now: number) => {
+      if (trialRunIdRef.current !== runId || document.hidden) {
         cancelTrial();
         return;
       }
-      if (idx >= result.frames.length) {
+      const frameIdx = Math.floor(((now - startTime) / 1000) * 60);
+      if (frameIdx >= result.frames.length) {
         trialRafRef.current = null;
         setTrialPose(null);
         return;
       }
-      setTrialPose(result.frames[idx] ?? null);
-      idx += 2;
+      setTrialPose(result.frames[frameIdx] ?? null);
       trialRafRef.current = requestAnimationFrame(stepAnim);
     };
     trialRafRef.current = requestAnimationFrame(stepAnim);
@@ -304,6 +347,14 @@ export function DrawStudio({
     if (!analysis.canEnter) {
       return;
     }
+    if (!authorLoadedRef.current) {
+      authorLoadedRef.current = true;
+      const saved = readSavedAuthorName();
+      if (saved) {
+        setAuthorName(saved);
+      }
+    }
+    finishActiveStroke();
     cancelTrial();
     setSubmitError(null);
     playSumoSfx("hyoshigi");
@@ -311,7 +362,8 @@ export function DrawStudio({
   };
 
   const handleBattleSubmit = async () => {
-    if (submitting || !analysis.canEnter) {
+    const validStrokes = strokesRef.current.filter((s) => s.pts.length >= 2);
+    if (submitting || !analysis.canEnter || validStrokes.length === 0) {
       return;
     }
     setSubmitting(true);
@@ -323,7 +375,7 @@ export function DrawStudio({
       const result = await onEnterBattle({
         pageToken,
         mode,
-        strokes,
+        strokes: validStrokes,
         shikona,
         authorName,
         targetWeightClass,
@@ -372,14 +424,13 @@ export function DrawStudio({
             {analysis.inkPercent.toFixed(0)}% / {maxInkPercent}%
           </span>
         </div>
-        <div
-          className={styles.meterTrack}
-          role="progressbar"
-          aria-label="消費インク量"
-          aria-valuenow={Math.round(analysis.inkPercent)}
-          aria-valuemin={0}
-          aria-valuemax={maxInkPercent}
-        >
+        <div className={styles.meterTrack}>
+          <progress
+            className={styles.meterProgress}
+            aria-label="消費インク量"
+            value={Math.round(analysis.inkPercent)}
+            max={maxInkPercent}
+          />
           <div
             className={styles.meterFill}
             style={{ width: `${Math.min(100, analysis.inkPercent)}%` }}
@@ -408,12 +459,14 @@ export function DrawStudio({
         <canvas
           ref={canvasRef}
           data-testid="draw-canvas"
+          aria-label="力士のお絵描きキャンバス"
           className={styles.canvas}
           style={{ width: canvasCssSize, height: canvasCssSize }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
+          onLostPointerCapture={handlePointerEnd}
         />
         <div className={styles.overlayTopRight}>
           <button
@@ -439,18 +492,17 @@ export function DrawStudio({
           </button>
         </div>
         {trialVerdict ? (
-          <div className={styles.verdictToast} data-testid="trial-verdict">
+          <output className={styles.verdictToast} aria-live="polite" data-testid="trial-verdict">
             {trialVerdict}
-          </div>
+          </output>
         ) : null}
       </div>
 
       <div className={styles.toolRow}>
-        <div className={styles.matGroup} role="radiogroup" aria-label="インク材質">
+        <fieldset className={styles.matGroup} aria-label="インク材質">
           <button
             type="button"
-            role="radio"
-            aria-checked={material === "black"}
+            aria-pressed={material === "black"}
             className={`${styles.toolBtn} ${material === "black" ? styles.matBlackActive : ""}`}
             onClick={() => setMaterial("black")}
           >
@@ -458,8 +510,7 @@ export function DrawStudio({
           </button>
           <button
             type="button"
-            role="radio"
-            aria-checked={material === "red"}
+            aria-pressed={material === "red"}
             className={`${styles.toolBtn} ${material === "red" ? styles.matRedActive : ""}`}
             onClick={() => setMaterial("red")}
           >
@@ -467,14 +518,13 @@ export function DrawStudio({
           </button>
           <button
             type="button"
-            role="radio"
-            aria-checked={material === "blue"}
+            aria-pressed={material === "blue"}
             className={`${styles.toolBtn} ${material === "blue" ? styles.matBlueActive : ""}`}
             onClick={() => setMaterial("blue")}
           >
             青・氷
           </button>
-        </div>
+        </fieldset>
         <div className={styles.editGroup}>
           <button type="button" className={styles.toolBtn} onClick={handleUndo}>
             戻す
