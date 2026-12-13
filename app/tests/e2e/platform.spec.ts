@@ -1,13 +1,16 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("platform core on local workerd preview + D1", () => {
-  test("renders SP 9:16 home screen with security headers and U1 readability", async ({ page }) => {
+  test("renders SP 9:16 home screen with security headers and U1 readability/sizing", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 360, height: 667 });
     const response = await page.goto("/");
     expect(response?.status()).toBe(200);
     expect(response?.headers()["x-frame-options"]).toBe("DENY");
     expect(response?.headers()["x-content-type-options"]).toBe("nosniff");
     expect(response?.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(response?.headers()["permissions-policy"]).toContain("camera=()");
     expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
 
     await expect(page.getByRole("heading", { name: "描いた絵がそのまま力士になる" })).toBeVisible();
@@ -15,6 +18,8 @@ test.describe("platform core on local workerd preview + D1", () => {
     const layoutCheck = await page.evaluate(() => {
       const noHorizontalOverflow =
         document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+      const noVerticalOverflow =
+        document.documentElement.scrollHeight <= document.documentElement.clientHeight;
       const textElements = Array.from(
         document.querySelectorAll("h1, h2, h3, p, span, a, button, div"),
       );
@@ -26,20 +31,45 @@ test.describe("platform core on local workerd preview + D1", () => {
           minFontPx = size;
         }
       }
-      return { noHorizontalOverflow, minFontPx };
+      const interactiveEls = Array.from(document.querySelectorAll("a, button"));
+      let minTouchPx = Infinity;
+      for (const el of interactiveEls) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          minTouchPx = Math.min(minTouchPx, rect.width, rect.height);
+        }
+      }
+      const ctaEl = document.querySelector("p");
+      const mainCtaHeight = ctaEl
+        ? Math.max(
+            ...Array.from(document.querySelectorAll("p")).map(
+              (p) => p.getBoundingClientRect().height,
+            ),
+          )
+        : 0;
+      return { noHorizontalOverflow, noVerticalOverflow, minFontPx, minTouchPx, mainCtaHeight };
     });
 
     expect(layoutCheck.noHorizontalOverflow).toBe(true);
+    expect(layoutCheck.noVerticalOverflow).toBe(true);
     expect(layoutCheck.minFontPx).toBeGreaterThanOrEqual(12);
+    expect(layoutCheck.minTouchPx).toBeGreaterThanOrEqual(44);
+    expect(layoutCheck.mainCtaHeight).toBeGreaterThanOrEqual(64);
   });
 
-  test("enforces Better Auth route allowlist and does not mint cookies on guest visits", async ({
+  test("verifies /api/health, Better Auth route allowlist, Vary: Cookie, and zero guest cookies", async ({
     request,
     context,
   }) => {
+    const health = await request.get("/api/health");
+    expect(health.status()).toBe(200);
+    expect(health.headers()["cache-control"]).toContain("no-store");
+    expect(await health.json()).toEqual({ ok: true, service: "paper-sumo" });
+
     const anonDirect = await request.post("/api/auth/sign-in/anonymous");
     expect(anonDirect.status()).toBe(403);
     expect(anonDirect.headers()["cache-control"]).toContain("no-store");
+    expect(anonDirect.headers().vary?.toLowerCase()).toContain("cookie");
 
     const unlisted = await request.post("/api/auth/sign-up/email");
     expect(unlisted.status()).toBe(404);
@@ -50,6 +80,7 @@ test.describe("platform core on local workerd preview + D1", () => {
     const sessionRes = await request.get("/api/auth/get-session");
     expect(sessionRes.status()).toBe(200);
     expect(sessionRes.headers()["cache-control"]).toContain("no-store");
+    expect(sessionRes.headers().vary?.toLowerCase()).toContain("cookie");
     expect(await sessionRes.json()).toBeNull();
 
     const cookies = await context.cookies();

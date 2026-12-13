@@ -12,8 +12,14 @@ function applyNoStoreHeaders(response: Response): Response {
   const existingVary = headers.get("Vary");
   if (!existingVary) {
     headers.set("Vary", "Cookie");
-  } else if (!existingVary.toLowerCase().includes("cookie")) {
-    headers.set("Vary", `${existingVary}, Cookie`);
+  } else {
+    const tokens = existingVary
+      .split(",")
+      .map((part) => part.trim().toLowerCase())
+      .filter((part) => part.length > 0);
+    if (!tokens.includes("cookie")) {
+      headers.set("Vary", `${existingVary}, Cookie`);
+    }
   }
   return new Response(response.body, {
     status: response.status,

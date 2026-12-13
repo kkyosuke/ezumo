@@ -6,6 +6,7 @@ import {
   computeXWeightedLength,
   normalizeHttpOrigin,
   normalizePagePath,
+  normalizePublicUrl,
 } from "./siteUrl";
 
 describe("siteUrl", () => {
@@ -28,7 +29,12 @@ describe("siteUrl", () => {
     expect(normalizePagePath("/draw#top")).toBe("");
   });
 
-  test("builds challenge URLs and X share intent without leaking extra params", () => {
+  test("strips query strings and fragments in normalizePublicUrl and buildXShareIntentUrl", () => {
+    expect(normalizePublicUrl("https://paper-sumo.kyosuke.dev/c/rikishi_1/?token=abc#frag")).toBe(
+      "https://paper-sumo.kyosuke.dev/c/rikishi_1",
+    );
+    expect(normalizePublicUrl("javascript:alert(1)")).toBeNull();
+
     expect(buildPublicUrl("/banzuke", "https://paper-sumo.kyosuke.dev")).toBe(
       "https://paper-sumo.kyosuke.dev/banzuke",
     );
@@ -38,14 +44,22 @@ describe("siteUrl", () => {
 
     const intent = buildXShareIntentUrl({
       text: "決まり手：押し出し！",
-      url: "https://paper-sumo.kyosuke.dev/c/rikishi_123",
+      url: "https://paper-sumo.kyosuke.dev/c/rikishi_123?session=leak#hash",
       hashtags: ["#イラスト相撲", "紙相撲"],
     });
     const parsed = new URL(intent);
     expect(parsed.origin).toBe("https://x.com");
     expect(parsed.pathname).toBe("/intent/post");
+    expect(parsed.searchParams.get("url")).toBe("https://paper-sumo.kyosuke.dev/c/rikishi_123");
     expect(parsed.searchParams.get("text")).toBe("決まり手：押し出し！");
     expect(parsed.searchParams.get("hashtags")).toBe("イラスト相撲,紙相撲");
+
+    const emptyTagsIntent = buildXShareIntentUrl({
+      text: "勝利",
+      url: "https://paper-sumo.kyosuke.dev/",
+      hashtags: ["#", "  "],
+    });
+    expect(new URL(emptyTagsIntent).searchParams.has("hashtags")).toBe(false);
     expect(computeXWeightedLength("abcあ")).toBe(5);
   });
 });

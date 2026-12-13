@@ -180,11 +180,10 @@ export function resolveAuthBaseUrlForRequest(
   headerStore: HeaderReader,
   configuredAuthUrl: string | null,
 ): string | null {
-  const requestOrigin = resolveRequestOriginFromHeaders(
-    headerStore,
-    configuredAuthUrl ?? undefined,
-  );
-  return configuredAuthUrl ?? requestOrigin;
+  if (configuredAuthUrl) {
+    return configuredAuthUrl;
+  }
+  return resolveRequestOriginFromHeaders(headerStore, undefined);
 }
 
 function resolveAuthContextFromEnv(

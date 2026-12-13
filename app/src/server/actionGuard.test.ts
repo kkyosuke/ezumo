@@ -3,6 +3,7 @@ import {
   ActionGuardError,
   assertActionInputRecord,
   assertSamePageAction,
+  resolveRequestOriginFromHeaders,
   verifySamePageGetRequest,
   verifySamePageRequestHeaders,
 } from "./actionGuard";
@@ -41,9 +42,41 @@ describe("actionGuard", () => {
     expect(payload.scope).toBe("draw");
   });
 
-  test("rejects cross-site, mismatched referer path, and invalid input records", async () => {
+  test("rejects missing/mismatched origin, referer, fetch metadata, host spoofing, and expired/tampered tokens", async () => {
     expect(() => assertActionInputRecord("not-object")).toThrow(ActionGuardError);
     expect(() => assertActionInputRecord([])).toThrow(ActionGuardError);
+
+    expect(
+      resolveRequestOriginFromHeaders(
+        new Headers({ host: "a.example", "x-forwarded-host": "b.example" }),
+        undefined,
+      ),
+    ).toBeNull();
+
+    const missingOrigin = new Headers({
+      host: "paper-sumo.kyosuke.dev",
+      referer: "https://paper-sumo.kyosuke.dev/draw",
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "cors",
+    });
+    expect(
+      verifySamePageRequestHeaders(missingOrigin, "/draw", {
+        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+      }).ok,
+    ).toBe(false);
+
+    const badFetchMode = new Headers({
+      host: "paper-sumo.kyosuke.dev",
+      origin: "https://paper-sumo.kyosuke.dev",
+      referer: "https://paper-sumo.kyosuke.dev/draw",
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "navigate",
+    });
+    expect(
+      verifySamePageRequestHeaders(badFetchMode, "/draw", {
+        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+      }).ok,
+    ).toBe(false);
 
     const wrongPathHeaders = new Headers({
       host: "paper-sumo.kyosuke.dev",
@@ -54,6 +87,18 @@ describe("actionGuard", () => {
     });
     expect(
       verifySamePageRequestHeaders(wrongPathHeaders, "/draw", {
+        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+      }).ok,
+    ).toBe(false);
+
+    const badDestGet = new Headers({
+      host: "paper-sumo.kyosuke.dev",
+      referer: "https://paper-sumo.kyosuke.dev/",
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-dest": "document",
+    });
+    expect(
+      verifySamePageGetRequest(badDestGet, "/", {
         configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
       }).ok,
     ).toBe(false);
@@ -69,5 +114,33 @@ describe("actionGuard", () => {
         configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
       }).ok,
     ).toBe(false);
+
+    const now = 1_700_000_000_000;
+    const expiredToken = await issuePageActionToken({
+      scope: "draw",
+      pagePath: "/draw",
+      origin: "https://paper-sumo.kyosuke.dev",
+      ttlMs: 1000,
+      nowMs: now,
+      secret: SECRET,
+    });
+    const validHeaders = new Headers({
+      host: "paper-sumo.kyosuke.dev",
+      origin: "https://paper-sumo.kyosuke.dev",
+      referer: "https://paper-sumo.kyosuke.dev/draw",
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "cors",
+    });
+    await expect(
+      assertSamePageAction({
+        pageToken: expiredToken,
+        expectedScope: "draw",
+        expectedPagePath: "/draw",
+        headerStore: validHeaders,
+        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+        nowMs: now + 5000,
+        secret: SECRET,
+      }),
+    ).rejects.toThrow(ActionGuardError);
   });
 });

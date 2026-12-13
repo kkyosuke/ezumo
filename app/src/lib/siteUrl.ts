@@ -35,6 +35,27 @@ export function normalizePagePath(rawPath: string): string {
   return collapsed;
 }
 
+export function normalizePublicUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return null;
+  }
+  if (parsed.username || parsed.password) {
+    return null;
+  }
+  const cleanPath = normalizePagePath(parsed.pathname) || "/";
+  return `${parsed.origin}${cleanPath}`;
+}
+
 export function resolveSiteOrigin(): string | undefined {
   const raw = process.env.NEXT_PUBLIC_SITE_URL;
   if (!raw) {
@@ -58,8 +79,8 @@ export function buildChallengeUrl(rikishiId: string, origin?: string): string {
 }
 
 /**
- * Computes X weighted post length (ASCII=1, non-ASCII/emoji=2, URL=23) and builds
- * a safe `https://x.com/intent/post` URL without leaking query params or PII.
+ * Computes X weighted text length (ASCII=1, non-ASCII/emoji=2; URL weight is counted separately
+ * as 23 by X).
  */
 export function computeXWeightedLength(text: string): number {
   let weight = 0;
@@ -70,24 +91,25 @@ export function computeXWeightedLength(text: string): number {
   return weight;
 }
 
+/**
+ * Builds a sanitized `https://x.com/intent/post` URL, stripping query strings and fragments from
+ * `options.url` so session/PII query parameters can never leak into social shares.
+ */
 export function buildXShareIntentUrl(options: {
   readonly text: string;
   readonly url: string;
   readonly hashtags?: readonly string[];
 }): string {
-  const safeUrl = normalizeHttpOrigin(options.url) ? options.url : DEFAULT_LOCAL_SITE_ORIGIN;
+  const safeUrl = normalizePublicUrl(options.url) ?? DEFAULT_LOCAL_SITE_ORIGIN;
   const trimmedText = options.text.trim();
   const params = new URLSearchParams();
   params.set("text", trimmedText);
   params.set("url", safeUrl);
-  if (options.hashtags && options.hashtags.length > 0) {
-    params.set(
-      "hashtags",
-      options.hashtags
-        .map((tag) => tag.replace(/^#/, "").trim())
-        .filter((tag) => tag.length > 0)
-        .join(","),
-    );
+  const cleanTags = (options.hashtags ?? [])
+    .map((tag) => tag.replace(/^#/, "").trim())
+    .filter((tag) => tag.length > 0);
+  if (cleanTags.length > 0) {
+    params.set("hashtags", cleanTags.join(","));
   }
   return `https://x.com/intent/post?${params.toString()}`;
 }
