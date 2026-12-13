@@ -1,0 +1,51 @@
+import { describe, expect, test } from "bun:test";
+import {
+  buildChallengeUrl,
+  buildPublicUrl,
+  buildXShareIntentUrl,
+  computeXWeightedLength,
+  normalizeHttpOrigin,
+  normalizePagePath,
+} from "./siteUrl";
+
+describe("siteUrl", () => {
+  test("normalizes valid HTTP(S) origins and rejects invalid or credentialed URLs", () => {
+    expect(normalizeHttpOrigin("https://paper-sumo.kyosuke.dev/draw?x=1")).toBe(
+      "https://paper-sumo.kyosuke.dev",
+    );
+    expect(normalizeHttpOrigin("http://127.0.0.1:8788/")).toBe("http://127.0.0.1:8788");
+    expect(normalizeHttpOrigin("javascript:alert(1)")).toBeNull();
+    expect(normalizeHttpOrigin("https://user:pass@example.com")).toBeNull();
+    expect(normalizeHttpOrigin("")).toBeNull();
+  });
+
+  test("normalizes page paths and rejects query/hash/backslash", () => {
+    expect(normalizePagePath("/")).toBe("/");
+    expect(normalizePagePath("/draw/")).toBe("/draw");
+    expect(normalizePagePath("//c//abc/")).toBe("/c/abc");
+    expect(normalizePagePath("draw")).toBe("");
+    expect(normalizePagePath("/draw?x=1")).toBe("");
+    expect(normalizePagePath("/draw#top")).toBe("");
+  });
+
+  test("builds challenge URLs and X share intent without leaking extra params", () => {
+    expect(buildPublicUrl("/banzuke", "https://paper-sumo.kyosuke.dev")).toBe(
+      "https://paper-sumo.kyosuke.dev/banzuke",
+    );
+    expect(buildChallengeUrl("rikishi_123", "https://paper-sumo.kyosuke.dev")).toBe(
+      "https://paper-sumo.kyosuke.dev/c/rikishi_123",
+    );
+
+    const intent = buildXShareIntentUrl({
+      text: "決まり手：押し出し！",
+      url: "https://paper-sumo.kyosuke.dev/c/rikishi_123",
+      hashtags: ["#イラスト相撲", "紙相撲"],
+    });
+    const parsed = new URL(intent);
+    expect(parsed.origin).toBe("https://x.com");
+    expect(parsed.pathname).toBe("/intent/post");
+    expect(parsed.searchParams.get("text")).toBe("決まり手：押し出し！");
+    expect(parsed.searchParams.get("hashtags")).toBe("イラスト相撲,紙相撲");
+    expect(computeXWeightedLength("abcあ")).toBe(5);
+  });
+});

@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+app/node_modules/
+infra/node_modules/
+
+# Build & generated artifacts
+app/.next/
+app/.open-next/
+app/.wrangler/
+app/.stryker-tmp/
+app/out/
+app/wrangler.jsonc
+app/next-env.d.ts
+app/playwright-report/
+app/test-results/
+app/reports/
+infra/dist/
+*.tsbuildinfo
+
+# Logs & local env
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store

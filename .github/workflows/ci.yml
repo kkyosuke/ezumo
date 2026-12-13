@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App (audit, format, lint, typecheck, unit, build:worker, d1, e2e)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install app dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Audit app dependencies
+        run: bun audit
+
+      - name: Generate Wrangler JSONC from YAML
+        run: bun run config:generate
+
+      - name: Check formatting
+        run: bun run format:check
+
+      - name: Run linter
+        run: bun run lint
+
+      - name: Run typecheck
+        run: bun run typecheck
+
+      - name: Run unit tests
+        run: bun run test:unit
+
+      - name: Build OpenNext Worker and local bundle
+        run: bun run build:worker
+
+      - name: Apply local D1 migrations (clean + idempotent)
+        run: |
+          rm -rf .wrangler/state/v3/d1
+          bun run db:migrate:local
+          bun run db:migrate:local
+
+      - name: Install Playwright Chromium
+        run: bunx playwright install chromium --with-deps
+
+      - name: Run Playwright E2E tests
+        run: bun run test:e2e
+
+  infra:
+    name: Infra (audit, format, lint, typecheck, build, test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install infra dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Audit infra dependencies
+        run: bun audit
+
+      - name: Check formatting
+        run: bun run format:check
+
+      - name: Run linter
+        run: bun run lint
+
+      - name: Run typecheck
+        run: bun run typecheck
+
+      - name: Build Pulumi entrypoint
+        run: bun run build
+
+      - name: Run infra contract tests
+        run: bun run test
