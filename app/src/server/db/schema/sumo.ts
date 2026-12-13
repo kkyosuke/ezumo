@@ -61,6 +61,8 @@ export const matches = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
+    index("matches_challenger_id_idx").on(table.challengerId),
+    index("matches_defender_id_idx").on(table.defenderId),
     index("matches_defender_user_created_idx").on(table.defenderUserId, table.createdAt),
     index("matches_challenger_user_created_idx").on(table.challengerUserId, table.createdAt),
     index("matches_kinboshi_created_idx").on(table.isKinboshi, table.createdAt),

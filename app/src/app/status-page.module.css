@@ -1,0 +1,42 @@
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 20px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow);
+}
+
+.heading {
+  margin: 0;
+  font-family: var(--sumo-font-display);
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+
+.body {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--sumo-ink-muted);
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--sumo-touch-min);
+  min-height: 48px;
+  padding: 0 20px;
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow-sm);
+  font-weight: 800;
+  font-size: 0.875rem;
+  cursor: pointer;
+}

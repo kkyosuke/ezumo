@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d879be4f-d2ce-42ff-987e-d487016c01e8",
+  "id": "f113846e-e260-47a5-ab66-7b8794d953af",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -444,6 +444,16 @@
         }
       },
       "indexes": {
+        "matches_challenger_id_idx": {
+          "name": "matches_challenger_id_idx",
+          "columns": ["challenger_id"],
+          "isUnique": false
+        },
+        "matches_defender_id_idx": {
+          "name": "matches_defender_id_idx",
+          "columns": ["defender_id"],
+          "isUnique": false
+        },
         "matches_defender_user_created_idx": {
           "name": "matches_defender_user_created_idx",
           "columns": ["defender_user_id", "created_at"],

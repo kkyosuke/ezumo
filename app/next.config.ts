@@ -42,6 +42,15 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: "/my-beya",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "private, no-store, max-age=0",
+          },
+        ],
+      },
+      {
         source: "/api/:path*",
         headers: [
           {

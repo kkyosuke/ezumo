@@ -27,10 +27,10 @@ export default function HomePage() {
           </div>
         </div>
 
-        <output className={styles.cta}>
+        <p className={styles.cta}>
           <span>土俵準備中（PR #1 基盤構築完了）</span>
           <span className={styles.ctaSub}>次PRで物理エンジン・お絵描き・対戦を順次統合します</span>
-        </output>
+        </p>
       </section>
     </SumoShell>
   );

@@ -71,6 +71,8 @@ CREATE TABLE `matches` (
 	FOREIGN KEY (`defender_id`) REFERENCES `rikishi`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE INDEX `matches_challenger_id_idx` ON `matches` (`challenger_id`);--> statement-breakpoint
+CREATE INDEX `matches_defender_id_idx` ON `matches` (`defender_id`);--> statement-breakpoint
 CREATE INDEX `matches_defender_user_created_idx` ON `matches` (`defender_user_id`,`created_at`);--> statement-breakpoint
 CREATE INDEX `matches_challenger_user_created_idx` ON `matches` (`challenger_user_id`,`created_at`);--> statement-breakpoint
 CREATE INDEX `matches_kinboshi_created_idx` ON `matches` (`is_kinboshi`,`created_at`);--> statement-breakpoint
