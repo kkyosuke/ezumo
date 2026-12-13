@@ -13,13 +13,14 @@ interface BanzukeScreenProps {
 }
 
 const CLASSES: readonly WeightClass[] = ["light", "mid", "heavy"];
-const RANK_TITLES = ["横綱", "大関", "関脇", "小結"] as const;
+const NON_YOKOZUNA_RANKS = ["大関", "関脇", "小結"] as const;
 
-function getRankTitle(index: number, isYokozuna: boolean): string {
+function getRankTitle(index: number, isYokozuna: boolean, hasYokozunaAtTop: boolean): string {
   if (isYokozuna) {
     return "横綱";
   }
-  return RANK_TITLES[index] ?? `前頭${index - 2}`;
+  const rankIdx = hasYokozunaAtTop ? Math.max(0, index - 1) : index;
+  return NON_YOKOZUNA_RANKS[rankIdx] ?? `前頭${rankIdx - NON_YOKOZUNA_RANKS.length + 1}`;
 }
 
 export function BanzukeScreen({ summary, initialClass = "mid" }: BanzukeScreenProps) {
@@ -98,7 +99,7 @@ export function BanzukeScreen({ summary, initialClass = "mid" }: BanzukeScreenPr
                     <span
                       className={`${styles.rankTag} ${entry.isYokozuna ? styles.rankTagYoko : ""}`}
                     >
-                      {getRankTitle(idx, entry.isYokozuna)}
+                      {getRankTitle(idx, entry.isYokozuna, Boolean(rankings[0]?.isYokozuna))}
                     </span>
                     <span className={styles.name}>{entry.name}</span>
                   </div>

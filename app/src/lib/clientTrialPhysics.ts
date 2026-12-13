@@ -1,5 +1,10 @@
 import Matter from "matter-js";
-import { analyzeStrokes, getInkMaterialSpec } from "./inkPhysics";
+import {
+  getInkMaterialSpec,
+  MAX_INK_PERCENT,
+  MAX_TOTAL_SEGMENTS,
+  normalizeAndValidateStrokes,
+} from "./inkPhysics";
 import type { InkStroke } from "./types";
 
 export interface TrialDropFrame {
@@ -19,8 +24,8 @@ export interface TrialDropResult {
  * so players can test whether their drawn shape stands firm or tips over before entering battle.
  */
 export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResult {
-  const analysis = analyzeStrokes(strokes);
-  if (analysis.totalLengthPx <= 0) {
+  const normalized = normalizeAndValidateStrokes(strokes, { maxInkPercent: MAX_INK_PERCENT });
+  if (!normalized.ok) {
     return { frames: [], maxTiltDeg: 0, verdict: "まず線を描いてみよう" };
   }
 
@@ -33,9 +38,12 @@ export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResu
   let wFriction = 0;
   let wRestitution = 0;
 
-  for (const stroke of strokes) {
+  for (const stroke of normalized.strokes) {
     const spec = getInkMaterialSpec(stroke.mat);
     for (let i = 1; i < stroke.pts.length; i += 1) {
+      if (parts.length >= MAX_TOTAL_SEGMENTS) {
+        break;
+      }
       const p0 = stroke.pts[i - 1]!;
       const p1 = stroke.pts[i]!;
       const dx = p1[0] - p0[0];
@@ -54,6 +62,9 @@ export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResu
         }),
       );
     }
+    if (parts.length >= MAX_TOTAL_SEGMENTS) {
+      break;
+    }
   }
 
   if (parts.length === 0) {
@@ -68,10 +79,11 @@ export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResu
   });
 
   const floorY = 222;
-  const startOffsetY = Math.min(0, floorY - 14 - compound.bounds.max.y);
-  Matter.Body.translate(compound, { x: 0, y: startOffsetY });
+  // Record origin BEFORE startOffsetY lift so dx/dy aligns drawn feet with floorY (no floor penetration)
   const initialX = compound.position.x;
   const initialY = compound.position.y;
+  const startOffsetY = Math.min(0, floorY - 14 - compound.bounds.max.y);
+  Matter.Body.translate(compound, { x: 0, y: startOffsetY });
 
   const floor = Matter.Bodies.rectangle(120, floorY + 12, 320, 24, {
     isStatic: true,

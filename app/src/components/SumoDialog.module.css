@@ -16,6 +16,10 @@
 }
 
 .dialog {
+  position: static;
+  margin: 0;
+  padding: 0;
+  color: inherit;
   width: 100%;
   max-width: 436px;
   max-height: 86dvh;

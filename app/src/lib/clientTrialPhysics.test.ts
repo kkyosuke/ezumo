@@ -35,5 +35,9 @@ describe("clientTrialPhysics", () => {
     expect(wideRes.frames.length).toBe(90);
     expect(tallRes.frames.length).toBe(90);
     expect(wideRes.maxTiltDeg).toBeLessThan(tallRes.maxTiltDeg);
+
+    // Drawn near floor (y=210) must not sink beneath floorY=222
+    const finalWideDy = wideRes.frames[wideRes.frames.length - 1]?.dy ?? 999;
+    expect(finalWideDy).toBeLessThanOrEqual(10);
   });
 });

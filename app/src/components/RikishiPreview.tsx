@@ -47,7 +47,6 @@ export function RikishiPreview({
       height={size}
       className={className}
       style={{ width: size, height: size, display: "block" }}
-      role="img"
       aria-label={`${label}のイラスト`}
     />
   );

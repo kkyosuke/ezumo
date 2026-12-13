@@ -43,6 +43,7 @@ export default async function DrawPage({
 
   let targetOpponent: RikishiPublicDto | null = null;
   let effectiveClass: WeightClass | null = requestedClass;
+  let effectiveMode: MatchMode = mode;
 
   const env = await getServerRuntimeEnv();
   if (env.db) {
@@ -60,11 +61,16 @@ export default async function DrawPage({
     }
   }
 
+  if (effectiveMode === "challenge" && !targetOpponent) {
+    effectiveMode = "streak";
+    effectiveClass = null;
+  }
+
   return (
     <SumoShell>
       <DrawStudio
         pageToken={pageToken}
-        mode={mode}
+        mode={effectiveMode}
         targetWeightClass={effectiveClass}
         targetOpponent={targetOpponent}
         initialShikona={generateRandomShikona()}

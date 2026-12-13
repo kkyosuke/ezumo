@@ -12,7 +12,13 @@ interface SumoDialogProps {
 
 export function SumoDialog({ open, title, onClose, children }: SumoDialogProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) {
@@ -24,7 +30,31 @@ export function SumoDialog({ open, title, onClose, children }: SumoDialogProps) 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key === "Tab" && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        const active = document.activeElement as HTMLElement | null;
+        if (event.shiftKey) {
+          if (!active || active === first || !dialogRef.current.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !dialogRef.current.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -32,7 +62,7 @@ export function SumoDialog({ open, title, onClose, children }: SumoDialogProps) 
       window.removeEventListener("keydown", handleKeyDown);
       prevFocus?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) {
     return null;
@@ -44,11 +74,17 @@ export function SumoDialog({ open, title, onClose, children }: SumoDialogProps) 
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
-          onClose();
+          onCloseRef.current();
         }
       }}
     >
-      <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <dialog
+        ref={dialogRef}
+        open
+        className={styles.dialog}
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <div className={styles.header}>
           <h2 id={titleId} className={styles.title}>
             {title}
@@ -57,14 +93,14 @@ export function SumoDialog({ open, title, onClose, children }: SumoDialogProps) 
             ref={closeBtnRef}
             type="button"
             className={styles.closeBtn}
-            onClick={onClose}
+            onClick={() => onCloseRef.current()}
             aria-label="閉じる"
           >
             ×
           </button>
         </div>
         <div className={styles.body}>{children}</div>
-      </div>
+      </dialog>
     </div>
   );
 }

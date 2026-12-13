@@ -13,7 +13,7 @@ export function SumoShell({ headerActions, children }: SumoShellProps) {
     <div className={styles.viewport}>
       <div className={styles.frame}>
         <header className={styles.header}>
-          <Link href="/" className={styles.brand}>
+          <Link href="/" prefetch={false} className={styles.brand}>
             <span className={styles.stamp} aria-hidden="true">
               紙
             </span>

@@ -110,14 +110,14 @@
 
 .yokoMeta {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: var(--sumo-ink-muted);
   text-align: center;
 }
 
 .kinboshiHint {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 800;
   color: var(--sumo-vermilion-dk);
   text-align: center;
