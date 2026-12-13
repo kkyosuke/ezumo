@@ -301,6 +301,22 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
       isKinboshi: false,
       promotesToYokozuna: false,
     });
+    expect(
+      evaluateMatchProgression({
+        challengerWon: true,
+        challengerCurrentStreak: 2,
+        challengerBestStreak: 2,
+        challengerIsYokozuna: false,
+        defenderIsYokozuna: false,
+        defenderAlreadyDefeated: false,
+        currentYokozunaBestStreak: null,
+      }),
+    ).toEqual({
+      nextCurrentStreak: 3,
+      nextBestStreak: 3,
+      isKinboshi: false,
+      promotesToYokozuna: false,
+    });
   });
 
   test("Matter.js engine is 100% deterministic for identical seed and completes within 15s with valid replay keyframes", () => {
@@ -649,6 +665,118 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
 
       // Keep seed definition sanity check referenced
       expect(SEED_RIKISHI_DEFINITIONS.length).toBe(9);
+    } finally {
+      close();
+    }
+  });
+
+  test("concurrency & scale: simultaneous Kinboshi race awards only 1 Kinboshi/Yokozuna, double nextStreak returns 409, and 95 mid rikishi never starve other classes", async () => {
+    const { d1, close } = createTestSqliteD1();
+    try {
+      const db = createAppDatabase(d1);
+      await ensureNpcSeeded(db);
+
+      // Make npc_mid_yokozuna unstable so both concurrent challengers defeat it
+      await db
+        .update(rikishi)
+        .set({ strokesJson: JSON.stringify(MID_TALL_UNSTABLE) })
+        .where(eq(rikishi.id, "npc_mid_yokozuna"));
+
+      // Find a winning seed deterministically on engine
+      let winningSeed = 10;
+      for (let s = 10; s <= 40; s += 1) {
+        const probe = simulateSumoMatch({
+          eastStrokes: MID_FORTRESS,
+          eastInkPercent: 45,
+          westStrokes: MID_TALL_UNSTABLE,
+          westInkPercent: 45,
+          seed: s,
+        });
+        if (probe.winnerSide === "east") {
+          winningSeed = s;
+          break;
+        }
+      }
+
+      // Launch 2 simultaneous Yokozuna challenges before either writes back
+      const [m1, m2] = await Promise.all([
+        enterAndBattle(db, {
+          mode: "yokozuna",
+          rawStrokes: MID_FORTRESS,
+          shikona: "先着丸",
+          authorName: "先着",
+          targetWeightClass: "mid",
+          userId: "user_race_1",
+          seed: winningSeed,
+        }),
+        enterAndBattle(db, {
+          mode: "yokozuna",
+          rawStrokes: MID_FORTRESS,
+          shikona: "後着丸",
+          authorName: "後着",
+          targetWeightClass: "mid",
+          userId: "user_race_2",
+          seed: winningSeed,
+        }),
+      ]);
+
+      // Exactly one challenger claims Kinboshi and Yokozuna crown
+      const kinboshiWinners = [m1, m2].filter((m) => m.isKinboshi);
+      expect(kinboshiWinners.length).toBe(1);
+      const midYokozunas = await db.select().from(rikishi).where(eq(rikishi.weightClass, "mid"));
+      const activeYokoCount = midYokozunas.filter((r) => r.isYokozuna).length;
+      expect(activeYokoCount).toBe(1);
+
+      // Simultaneous double nextStreakBattle on the winning rikishi must reject one with 409
+      const winnerMatch = kinboshiWinners[0]!;
+      const winnerUserId = winnerMatch.east.name === "先着丸" ? "user_race_1" : "user_race_2";
+      const raceResults = await Promise.allSettled([
+        nextStreakBattle(db, {
+          currentMatchId: winnerMatch.id,
+          rikishiId: winnerMatch.east.id,
+          userId: winnerUserId,
+          seed: winningSeed,
+        }),
+        nextStreakBattle(db, {
+          currentMatchId: winnerMatch.id,
+          rikishiId: winnerMatch.east.id,
+          userId: winnerUserId,
+          seed: winningSeed,
+        }),
+      ]);
+      const fulfilled = raceResults.filter((r) => r.status === "fulfilled");
+      const rejected = raceResults.filter((r) => r.status === "rejected");
+      expect(fulfilled.length).toBe(1);
+      expect(rejected.length).toBe(1);
+      const err = (rejected[0] as PromiseRejectedResult).reason;
+      expect(err instanceof SumoServiceError && err.status === 409).toBe(true);
+
+      // Insert 95 high-streak mid rikishi and verify light & heavy rankings still return full rosters
+      const now = new Date();
+      for (let i = 0; i < 95; i += 1) {
+        await db.insert(rikishi).values({
+          id: `rk_flood_${i}`,
+          userId: "user_flood",
+          name: `中量量産${i}`,
+          authorName: "量産",
+          weightClass: "mid",
+          inkAmount: 450,
+          strokesJson: JSON.stringify(MID_FORTRESS),
+          massScore: 45,
+          stabilityScore: 70,
+          agilityScore: 60,
+          wins: 50,
+          losses: 0,
+          currentStreak: 50,
+          bestStreak: 50,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      const summary = await getBanzukeSummary(db);
+      expect(summary.byClass.light.rankings.length).toBe(3);
+      expect(summary.byClass.heavy.rankings.length).toBe(3);
+      expect(summary.byClass.mid.rankings.length).toBe(15);
     } finally {
       close();
     }

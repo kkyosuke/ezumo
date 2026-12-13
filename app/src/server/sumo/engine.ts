@@ -297,7 +297,6 @@ export function simulateSumoMatch(input: SimulateMatchInput): SimulateMatchResul
         }
       }
 
-      stepImpact = 0;
       Matter.Engine.update(engine, STEP_DT_MS);
     }
 
@@ -317,6 +316,7 @@ export function simulateSumoMatch(input: SimulateMatchInput): SimulateMatchResul
         phase,
         round3(stepImpact),
       ]);
+      stepImpact = 0;
     }
 
     const eastOut = isRingOutPosition(eastBuilt.body.position.x, eastBuilt.body.position.y);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getActiveSessionFromHeaders } from "@/server/auth";
 import { COOKIE_API_HEADERS } from "@/server/http";
+import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
 import { getMyBeya, markMyDefensesRead } from "@/server/sumo/service";
 
 export const dynamic = "force-dynamic";
@@ -38,10 +39,20 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const requestOrigin = resolveRequestOriginFromHeaders(request.headers);
+  const rawOrigin = request.headers.get("origin")?.trim();
+  if (!requestOrigin || !rawOrigin || rawOrigin !== requestOrigin) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403, headers: COOKIE_API_HEADERS });
+  }
   const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
   if (secFetchSite && secFetchSite !== "same-origin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403, headers: COOKIE_API_HEADERS });
   }
+  const secFetchMode = request.headers.get("sec-fetch-mode")?.trim().toLowerCase();
+  if (secFetchMode && secFetchMode !== "cors" && secFetchMode !== "same-origin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403, headers: COOKIE_API_HEADERS });
+  }
+
   const lookup = await getActiveSessionFromHeaders(request.headers);
   if (lookup.lookupFailed) {
     return NextResponse.json(

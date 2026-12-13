@@ -122,6 +122,39 @@ describe("inkPhysics", () => {
       expect(okHeavy.analysis.weightClass).toBe("heavy");
       expect(parseStoredStrokes(JSON.stringify(okHeavy.strokes)).length).toBe(1);
     }
+
+    // Over-100% raw ink length (~150% = 1350px) must be rejected instead of silently clamped
+    const overMaxStrokes: InkStroke[] = [
+      {
+        mat: "black",
+        pts: [
+          [10, 20],
+          [230, 20],
+          [230, 60],
+          [10, 60],
+          [10, 100],
+          [230, 100],
+          [230, 140],
+          [10, 140],
+          [10, 180],
+          [230, 180],
+        ],
+      },
+    ];
+    expect(normalizeAndValidateStrokes(overMaxStrokes).ok).toBe(false);
+
+    // 31.4% stroke must be rejected for lightweight cap (30%)
+    const slightlyOverLight: InkStroke[] = [
+      {
+        mat: "black",
+        pts: [
+          [20, 200],
+          [220, 200],
+          [220, 117],
+        ],
+      },
+    ];
+    expect(normalizeAndValidateStrokes(slightlyOverLight, { maxInkPercent: 30 }).ok).toBe(false);
   });
 
   test("all built-in NPC seed rikishi match their declared weightClass", () => {

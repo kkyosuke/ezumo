@@ -379,16 +379,24 @@ export function normalizeAndValidateStrokes(
     return { ok: false, reason: `インク量が不足しています（${MIN_INK_PERCENT}%以上必要）` };
   }
 
+  const rawInkPercent = (analysis.totalLengthPx / FULL_INK_LENGTH_PX) * 100;
   const cap = options?.maxInkPercent ?? MAX_INK_PERCENT;
-  // Allow tiny 1.5% tolerance for RDP rounding differences between client and server
-  if (analysis.inkPercent > cap + 1.5) {
+  if (rawInkPercent > cap + 0.2) {
     return { ok: false, reason: `インク量が上限（${cap}%）を超えています` };
   }
+
+  const cappedPercent = Math.min(cap, analysis.inkPercent);
+  const cappedAnalysis: InkAnalysis = {
+    ...analysis,
+    inkPercent: cappedPercent,
+    inkAmountTenths: Math.round(cappedPercent * 10),
+    weightClass: classifyInkPercent(cappedPercent),
+  };
 
   return {
     ok: true,
     strokes: bounded,
-    analysis,
+    analysis: cappedAnalysis,
   };
 }
 
