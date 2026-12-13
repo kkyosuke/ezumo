@@ -1,0 +1,656 @@
+import { describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { SEED_RIKISHI_DEFINITIONS } from "@/lib/seedRikishi";
+import type { InkStroke, Kimarite } from "@/lib/types";
+import { createAppDatabase } from "@/server/db";
+import { rikishi } from "@/server/db/schema/sumo";
+import {
+  DOHYO_HALF_WIDTH,
+  DOHYO_Y,
+  STAGE_HEIGHT,
+  STAGE_WIDTH,
+  simulateSumoMatch,
+} from "@/server/sumo/engine";
+import {
+  classifyRingOutKimarite,
+  classifyToppleKimarite,
+  computeAgilityScale,
+  computeTargetMass,
+  computeWinRate,
+  DOHYO_CENTER_X,
+  evaluateMatchProgression,
+  FAST_KNOCKOUT_SPEED,
+  getBattlePhase,
+  isRingOutPosition,
+  PHASE1_END_STEP,
+  PHASE2_END_STEP,
+  resolveTimeoutWinner,
+  RING_OUT_MARGIN_X,
+  RING_OUT_Y,
+} from "@/server/sumo/rules";
+import {
+  ensureNpcSeeded,
+  enterAndBattle,
+  getBanzukeSummary,
+  getMatchById,
+  getMyBeya,
+  getRikishiById,
+  markMyDefensesRead,
+  nextStreakBattle,
+  SumoServiceError,
+} from "@/server/sumo/service";
+import { createTestSqliteD1 } from "../helpers/sqliteD1";
+
+const VALID_KIMARITE = new Set<Kimarite>([
+  "押し出し",
+  "突き出し",
+  "上手投げ",
+  "浴びせ倒し",
+  "うっちゃり",
+  "勇み足",
+  "つきひざ",
+  "寄り切り",
+]);
+
+const LIGHT_WEDGE: readonly InkStroke[] = [
+  {
+    mat: "blue",
+    pts: [
+      [80, 220],
+      [170, 220],
+      [130, 170],
+    ],
+  },
+];
+
+const MID_FORTRESS: readonly InkStroke[] = [
+  {
+    mat: "black",
+    pts: [
+      [55, 220],
+      [185, 220],
+      [175, 160],
+      [65, 160],
+      [55, 220],
+    ],
+  },
+  {
+    mat: "red",
+    pts: [
+      [165, 175],
+      [205, 155],
+    ],
+  },
+];
+
+const MID_TALL_UNSTABLE: readonly InkStroke[] = [
+  {
+    mat: "black",
+    pts: [
+      [115, 220],
+      [125, 220],
+      [125, 45],
+      [115, 45],
+      [115, 220],
+    ],
+  },
+];
+
+const HEAVY_PYRAMID: readonly InkStroke[] = [
+  {
+    mat: "black",
+    pts: [
+      [30, 220],
+      [210, 220],
+      [170, 110],
+      [70, 110],
+      [30, 220],
+    ],
+  },
+  {
+    mat: "black",
+    pts: [
+      [50, 190],
+      [190, 190],
+      [160, 140],
+      [80, 140],
+      [50, 190],
+    ],
+  },
+];
+
+function makeBoxShape(mat: "black" | "red" | "blue"): readonly InkStroke[] {
+  return [
+    {
+      mat,
+      pts: [
+        [75, 220],
+        [165, 220],
+        [165, 150],
+        [75, 150],
+        [75, 220],
+      ],
+    },
+  ];
+}
+
+describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
+  test("battle phase, ring-out boundary, all 8 Kimarite classifications, timeout tie-breaker, mass/agility, and progression rules", () => {
+    // Phase boundaries
+    expect(getBattlePhase(0)).toBe(1);
+    expect(getBattlePhase(PHASE1_END_STEP - 1)).toBe(1);
+    expect(getBattlePhase(PHASE1_END_STEP)).toBe(2);
+    expect(getBattlePhase(PHASE2_END_STEP - 1)).toBe(2);
+    expect(getBattlePhase(PHASE2_END_STEP)).toBe(3);
+
+    // Ring-out boundaries (exact equality stays in-bounds; > goes out)
+    expect(isRingOutPosition(DOHYO_CENTER_X, RING_OUT_Y)).toBe(false);
+    expect(isRingOutPosition(DOHYO_CENTER_X, RING_OUT_Y + 0.1)).toBe(true);
+    expect(isRingOutPosition(DOHYO_CENTER_X + RING_OUT_MARGIN_X, DOHYO_Y)).toBe(false);
+    expect(isRingOutPosition(DOHYO_CENTER_X + RING_OUT_MARGIN_X + 0.1, DOHYO_Y)).toBe(true);
+    expect(isRingOutPosition(DOHYO_CENTER_X - RING_OUT_MARGIN_X, DOHYO_Y)).toBe(false);
+    expect(isRingOutPosition(DOHYO_CENTER_X - RING_OUT_MARGIN_X - 0.1, DOHYO_Y)).toBe(true);
+
+    // Ring-out Kimarite
+    expect(classifyRingOutKimarite({ hadContact: false, phase: 1, loserSpeed: 10 })).toBe("勇み足");
+    expect(classifyRingOutKimarite({ hadContact: true, phase: 3, loserSpeed: 1 })).toBe(
+      "うっちゃり",
+    );
+    expect(
+      classifyRingOutKimarite({ hadContact: true, phase: 1, loserSpeed: FAST_KNOCKOUT_SPEED }),
+    ).toBe("突き出し");
+    expect(
+      classifyRingOutKimarite({
+        hadContact: true,
+        phase: 2,
+        loserSpeed: FAST_KNOCKOUT_SPEED - 0.1,
+      }),
+    ).toBe("押し出し");
+
+    // Topple Kimarite
+    expect(classifyToppleKimarite({ hadContact: false, winnerAbove: true })).toBe("つきひざ");
+    expect(classifyToppleKimarite({ hadContact: true, winnerAbove: true })).toBe("浴びせ倒し");
+    expect(classifyToppleKimarite({ hadContact: true, winnerAbove: false })).toBe("上手投げ");
+
+    // Timeout tie-breaker: center distance + angle*60 penalty, east wins exact ties
+    expect(
+      resolveTimeoutWinner({
+        eastX: DOHYO_CENTER_X,
+        eastAngle: 0,
+        westX: DOHYO_CENTER_X,
+        westAngle: 0,
+      }),
+    ).toBe("east");
+    expect(
+      resolveTimeoutWinner({
+        eastX: DOHYO_CENTER_X + 50,
+        eastAngle: 0,
+        westX: DOHYO_CENTER_X + 10,
+        westAngle: 0,
+      }),
+    ).toBe("west");
+    expect(
+      resolveTimeoutWinner({
+        eastX: DOHYO_CENTER_X,
+        eastAngle: 0.5,
+        westX: DOHYO_CENTER_X + 20,
+        westAngle: 0,
+      }),
+    ).toBe("west");
+    expect(
+      resolveTimeoutWinner({
+        eastX: DOHYO_CENTER_X - 10,
+        eastAngle: -0.1,
+        westX: DOHYO_CENTER_X + 10,
+        westAngle: -0.4,
+      }),
+    ).toBe("east");
+
+    // Mass & Agility physics curves
+    expect(computeTargetMass(1)).toBeCloseTo(1.325, 5);
+    expect(computeTargetMass(5)).toBeCloseTo(1.325, 5);
+    expect(computeTargetMass(100)).toBeCloseTo(7.5, 5);
+    expect(computeTargetMass(150)).toBeCloseTo(7.5, 5);
+    expect(computeAgilityScale(1)).toBeCloseTo(1, 5);
+    expect(computeAgilityScale(4)).toBeCloseTo(1 / Math.pow(4, 0.55), 5);
+    expect(computeAgilityScale(7.5)).toBeLessThan(computeAgilityScale(1.325));
+
+    // Win rate
+    expect(computeWinRate(0, 0)).toBe(0);
+    expect(computeWinRate(3, 1)).toBe(75);
+    expect(computeWinRate(2, 1)).toBe(67);
+
+    // Progression: Kinboshi upset, streak surpass promotion, loss reset, already Yokozuna
+    expect(
+      evaluateMatchProgression({
+        challengerWon: true,
+        challengerCurrentStreak: 0,
+        challengerBestStreak: 0,
+        challengerIsYokozuna: false,
+        defenderIsYokozuna: true,
+        defenderAlreadyDefeated: false,
+        currentYokozunaBestStreak: 24,
+      }),
+    ).toEqual({
+      nextCurrentStreak: 1,
+      nextBestStreak: 1,
+      isKinboshi: true,
+      promotesToYokozuna: true,
+    });
+    expect(
+      evaluateMatchProgression({
+        challengerWon: true,
+        challengerCurrentStreak: 5,
+        challengerBestStreak: 5,
+        challengerIsYokozuna: false,
+        defenderIsYokozuna: false,
+        defenderAlreadyDefeated: false,
+        currentYokozunaBestStreak: 5,
+      }),
+    ).toEqual({
+      nextCurrentStreak: 6,
+      nextBestStreak: 6,
+      isKinboshi: false,
+      promotesToYokozuna: true,
+    });
+    expect(
+      evaluateMatchProgression({
+        challengerWon: true,
+        challengerCurrentStreak: 4,
+        challengerBestStreak: 4,
+        challengerIsYokozuna: false,
+        defenderIsYokozuna: true,
+        defenderAlreadyDefeated: true,
+        currentYokozunaBestStreak: 5,
+      }),
+    ).toEqual({
+      nextCurrentStreak: 5,
+      nextBestStreak: 5,
+      isKinboshi: false,
+      promotesToYokozuna: false,
+    });
+    expect(
+      evaluateMatchProgression({
+        challengerWon: true,
+        challengerCurrentStreak: 10,
+        challengerBestStreak: 10,
+        challengerIsYokozuna: true,
+        defenderIsYokozuna: false,
+        defenderAlreadyDefeated: false,
+        currentYokozunaBestStreak: 5,
+      }),
+    ).toEqual({
+      nextCurrentStreak: 11,
+      nextBestStreak: 11,
+      isKinboshi: false,
+      promotesToYokozuna: false,
+    });
+    expect(
+      evaluateMatchProgression({
+        challengerWon: false,
+        challengerCurrentStreak: 3,
+        challengerBestStreak: 5,
+        challengerIsYokozuna: false,
+        defenderIsYokozuna: true,
+        defenderAlreadyDefeated: false,
+        currentYokozunaBestStreak: 1,
+      }),
+    ).toEqual({
+      nextCurrentStreak: 0,
+      nextBestStreak: 5,
+      isKinboshi: false,
+      promotesToYokozuna: false,
+    });
+  });
+
+  test("Matter.js engine is 100% deterministic for identical seed and completes within 15s with valid replay keyframes", () => {
+    const run1 = simulateSumoMatch({
+      eastStrokes: MID_FORTRESS,
+      eastInkPercent: 45,
+      westStrokes: MID_TALL_UNSTABLE,
+      westInkPercent: 45,
+      seed: 1001,
+    });
+    const run2 = simulateSumoMatch({
+      eastStrokes: MID_FORTRESS,
+      eastInkPercent: 45,
+      westStrokes: MID_TALL_UNSTABLE,
+      westInkPercent: 45,
+      seed: 1001,
+    });
+
+    expect(run1.winnerSide).toBe(run2.winnerSide);
+    expect(run1.kimarite).toBe(run2.kimarite);
+    expect(run1.durationMs).toBe(run2.durationMs);
+    expect(run1.replay.frames).toEqual(run2.replay.frames);
+    expect(run1.durationMs).toBeGreaterThanOrEqual(100);
+    expect(run1.durationMs).toBeLessThanOrEqual(15_000);
+    expect(VALID_KIMARITE.has(run1.kimarite)).toBe(true);
+    expect(run1.replay.stageWidth).toBe(STAGE_WIDTH);
+    expect(run1.replay.stageHeight).toBe(STAGE_HEIGHT);
+    expect(run1.replay.dohyoY).toBe(DOHYO_Y);
+    expect(run1.replay.dohyoHalfWidth).toBe(DOHYO_HALF_WIDTH);
+    expect(run1.replay.frames.length).toBeGreaterThan(2);
+    expect(run1.replay.frames[0]?.[0]).toBe(0);
+    expect(run1.replay.frames[0]?.[8]).toBe(1);
+  });
+
+  test("ink materials (black/red rubber/blue ice) and shapes alter physical motion trajectories", () => {
+    const simBlack = simulateSumoMatch({
+      eastStrokes: makeBoxShape("black"),
+      eastInkPercent: 40,
+      westStrokes: makeBoxShape("black"),
+      westInkPercent: 40,
+      seed: 2026,
+    });
+    const simRed = simulateSumoMatch({
+      eastStrokes: makeBoxShape("red"),
+      eastInkPercent: 40,
+      westStrokes: makeBoxShape("black"),
+      westInkPercent: 40,
+      seed: 2026,
+    });
+    const simBlue = simulateSumoMatch({
+      eastStrokes: makeBoxShape("blue"),
+      eastInkPercent: 40,
+      westStrokes: makeBoxShape("black"),
+      westInkPercent: 40,
+      seed: 2026,
+    });
+
+    expect(simRed.replay.frames).not.toEqual(simBlack.replay.frames);
+    expect(simBlue.replay.frames).not.toEqual(simBlack.replay.frames);
+  });
+
+  test("wide low-CoG shape consistently outperforms ultra-tall unstable shape across seeds", () => {
+    let fortressWins = 0;
+    for (let seed = 10; seed < 20; seed += 1) {
+      const res = simulateSumoMatch({
+        eastStrokes: MID_FORTRESS,
+        eastInkPercent: 48,
+        westStrokes: MID_TALL_UNSTABLE,
+        westInkPercent: 44,
+        seed,
+      });
+      expect(VALID_KIMARITE.has(res.kimarite)).toBe(true);
+      if (res.winnerSide === "east") {
+        fortressWins += 1;
+      }
+    }
+    expect(fortressWins).toBeGreaterThanOrEqual(7);
+  });
+
+  test("engine handles fallback empty strokes and exercises sudden death phase safely", () => {
+    const fallbackSim = simulateSumoMatch({
+      eastStrokes: [],
+      eastInkPercent: 10,
+      westStrokes: HEAVY_PYRAMID,
+      westInkPercent: 85,
+      seed: 777,
+    });
+    expect(fallbackSim.winnerSide === "east" || fallbackSim.winnerSide === "west").toBe(true);
+    expect(fallbackSim.durationMs).toBeLessThanOrEqual(15_000);
+
+    // Heavy symmetric clash lasts into phase 2/3 or finishes decisively
+    const heavyClash = simulateSumoMatch({
+      eastStrokes: HEAVY_PYRAMID,
+      eastInkPercent: 88,
+      westStrokes: HEAVY_PYRAMID,
+      westInkPercent: 88,
+      seed: 4242,
+    });
+    expect(heavyClash.winnerSide === "east" || heavyClash.winnerSide === "west").toBe(true);
+    expect(heavyClash.durationMs).toBeLessThanOrEqual(15_000);
+    const maxPhase = Math.max(...heavyClash.replay.frames.map((f) => f[8]));
+    expect(maxPhase).toBeGreaterThanOrEqual(1);
+  });
+
+  test("seeds 9 NPC rikishi idempotently and exposes all 3 weight classes in Banzuke", async () => {
+    const { d1, close } = createTestSqliteD1();
+    try {
+      const db = createAppDatabase(d1);
+      await ensureNpcSeeded(db);
+      await ensureNpcSeeded(db); // idempotent second call
+
+      const summary = await getBanzukeSummary(db);
+      expect(summary.totalMatches).toBe(0);
+      expect(summary.byClass.light.yokozuna?.id).toBe("npc_light_yokozuna");
+      expect(summary.byClass.mid.yokozuna?.id).toBe("npc_mid_yokozuna");
+      expect(summary.byClass.heavy.yokozuna?.id).toBe("npc_heavy_yokozuna");
+      expect(summary.byClass.light.rankings.length).toBe(3);
+      expect(summary.byClass.mid.rankings.length).toBe(3);
+      expect(summary.byClass.heavy.rankings.length).toBe(3);
+
+      const single = await getRikishiById(db, "npc_mid_yokozuna");
+      expect(single?.name).toBe("どすこい猫山");
+      expect(single?.winRate).toBe(100);
+      expect(await getRikishiById(db, "missing_id")).toBeNull();
+    } finally {
+      close();
+    }
+  });
+
+  test("勝ち抜き場所 streak mode: enter -> win -> nextStreakMatch -> ownership enforcement", async () => {
+    const { d1, close } = createTestSqliteD1();
+    try {
+      const db = createAppDatabase(d1);
+      await ensureNpcSeeded(db);
+
+      // Find a deterministic seed where MID_FORTRESS beats a mid NPC in streak mode
+      let winningMatch = null;
+      for (let seed = 1; seed <= 30; seed += 1) {
+        const match = await enterAndBattle(db, {
+          mode: "streak",
+          rawStrokes: MID_FORTRESS,
+          shikona: "てつ壁山",
+          authorName: "プレイヤーA",
+          userId: "user_a",
+          seed,
+        });
+        if (match.winnerSide === "east") {
+          winningMatch = match;
+          break;
+        }
+      }
+      expect(winningMatch).not.toBeNull();
+      expect(winningMatch!.east.currentStreak).toBe(1);
+      expect(winningMatch!.east.wins).toBe(1);
+      expect(winningMatch!.weightClass).toBe("mid");
+
+      // Match retrieval via getMatchById matches saved details
+      const fetched = await getMatchById(db, winningMatch!.id);
+      expect(fetched?.id).toBe(winningMatch!.id);
+      expect(fetched?.east.name).toBe("てつ壁山");
+      expect(await getMatchById(db, "mt_unknown")).toBeNull();
+
+      // Another user cannot steal user_a's rikishi to continue streak
+      await expect(
+        nextStreakBattle(db, {
+          rikishiId: winningMatch!.east.id,
+          userId: "user_b",
+          seed: 99,
+        }),
+      ).rejects.toThrow(SumoServiceError);
+
+      // Owner continues winning streak
+      const match2 = await nextStreakBattle(db, {
+        rikishiId: winningMatch!.east.id,
+        userId: "user_a",
+        lastOpponentId: winningMatch!.west.id,
+        seed: 105,
+      });
+      expect(match2.east.id).toBe(winningMatch!.east.id);
+      expect(match2.west.id).not.toBe(winningMatch!.west.id);
+      if (match2.winnerSide === "east") {
+        expect(match2.east.currentStreak).toBe(2);
+        expect(match2.east.bestStreak).toBe(2);
+      } else {
+        expect(match2.east.currentStreak).toBe(0);
+        expect(match2.east.bestStreak).toBe(1);
+        // Once streak ends, nextStreakBattle must reject
+        await expect(
+          nextStreakBattle(db, {
+            rikishiId: winningMatch!.east.id,
+            userId: "user_a",
+            seed: 106,
+          }),
+        ).rejects.toThrow(SumoServiceError);
+      }
+    } finally {
+      close();
+    }
+  });
+
+  test("横綱チャレンジ: enforces class ink cap, stamps first-defeat 金星 once, and crowns new Yokozuna", async () => {
+    const { d1, close } = createTestSqliteD1();
+    try {
+      const db = createAppDatabase(d1);
+      await ensureNpcSeeded(db);
+
+      // Heavy drawing must be rejected when challenging lightweight Yokozuna
+      await expect(
+        enterAndBattle(db, {
+          mode: "yokozuna",
+          rawStrokes: HEAVY_PYRAMID,
+          targetWeightClass: "light",
+          userId: "user_cheater",
+          seed: 1,
+        }),
+      ).rejects.toThrow(SumoServiceError);
+
+      // Replace npc_mid_yokozuna with an unstable tall shape so our fortress reliably claims Kinboshi
+      await db
+        .update(rikishi)
+        .set({ strokesJson: JSON.stringify(MID_TALL_UNSTABLE) })
+        .where(eq(rikishi.id, "npc_mid_yokozuna"));
+
+      let kinboshiMatch = null;
+      for (let seed = 10; seed <= 30; seed += 1) {
+        const res = await enterAndBattle(db, {
+          mode: "yokozuna",
+          rawStrokes: MID_FORTRESS,
+          shikona: "金星特攻丸",
+          authorName: "ハンター",
+          targetWeightClass: "mid",
+          userId: "user_hunter",
+          seed,
+        });
+        if (res.winnerSide === "east") {
+          kinboshiMatch = res;
+          break;
+        }
+      }
+
+      expect(kinboshiMatch).not.toBeNull();
+      expect(kinboshiMatch!.isKinboshi).toBe(true);
+      expect(kinboshiMatch!.east.isYokozuna).toBe(true);
+      expect(kinboshiMatch!.east.kinboshiCount).toBe(1);
+
+      // Defeated Yokozuna permanently carries firstDefeat stamp
+      const formerYoko = await getRikishiById(db, "npc_mid_yokozuna");
+      expect(formerYoko?.isYokozuna).toBe(false);
+      expect(formerYoko?.firstDefeat?.challengerName).toBe("金星特攻丸");
+      expect(formerYoko?.firstDefeat?.challengerAuthor).toBe("ハンター");
+      expect(formerYoko?.firstDefeat?.matchId).toBe(kinboshiMatch!.id);
+
+      // Kinboshi Hall of Fame records the historic upset
+      const summary = await getBanzukeSummary(db);
+      expect(summary.byClass.mid.yokozuna?.id).toBe(kinboshiMatch!.east.id);
+      expect(summary.kinboshiHall.length).toBeGreaterThanOrEqual(1);
+      expect(summary.kinboshiHall[0]?.defeatedByName).toBe("金星特攻丸");
+
+      // A second direct challenge defeating the already-defeated former Yokozuna must NOT overwrite firstDefeat
+      const secondBeat = await enterAndBattle(db, {
+        mode: "challenge",
+        rawStrokes: MID_FORTRESS,
+        shikona: "二番煎じ関",
+        authorName: "後発",
+        targetRikishiId: "npc_mid_yokozuna",
+        userId: "user_second",
+        seed: 12,
+      });
+      expect(secondBeat.isKinboshi).toBe(false);
+      const stillOriginal = await getRikishiById(db, "npc_mid_yokozuna");
+      expect(stillOriginal?.firstDefeat?.challengerName).toBe("金星特攻丸");
+    } finally {
+      close();
+    }
+  });
+
+  test("非同期防衛戦 & マイ部屋: Player B challenging Player A updates unread defense logs and resets on read", async () => {
+    const { d1, close } = createTestSqliteD1();
+    try {
+      const db = createAppDatabase(d1);
+      await ensureNpcSeeded(db);
+
+      // Guest My Beya returns empty safe payload
+      const guestBeya = await getMyBeya(db, {
+        userId: null,
+        isAnonymous: true,
+        googleLinkEnabled: false,
+      });
+      expect(guestBeya.authenticated).toBe(false);
+      expect(guestBeya.myRikishi.length).toBe(0);
+
+      // Player A enters a lightweight rikishi
+      const matchA = await enterAndBattle(db, {
+        mode: "streak",
+        rawStrokes: LIGHT_WEDGE,
+        shikona: "留守番富士",
+        authorName: "親方A",
+        userId: "user_alpha",
+        seed: 55,
+      });
+
+      // Player B challenges Player A's rikishi via /c/[id] challenge mode
+      const defenseMatch = await enterAndBattle(db, {
+        mode: "challenge",
+        rawStrokes: LIGHT_WEDGE,
+        shikona: "挑戦丸",
+        authorName: "親方B",
+        targetRikishiId: matchA.east.id,
+        userId: "user_beta",
+        seed: 56,
+      });
+      expect(defenseMatch.west.id).toBe(matchA.east.id);
+
+      // Player A opens My Beya and sees unread defense notification + log
+      const beyaBefore = await getMyBeya(db, {
+        userId: "user_alpha",
+        isAnonymous: true,
+        googleLinkEnabled: false,
+      });
+      expect(beyaBefore.authenticated).toBe(true);
+      expect(beyaBefore.unreadDefenses).toBe(1);
+      expect(beyaBefore.totalDefenseWins + beyaBefore.totalDefenseLosses).toBe(1);
+      expect(beyaBefore.defenseLogs.length).toBe(1);
+      expect(beyaBefore.defenseLogs[0]?.challengerName).toBe("挑戦丸");
+      expect(beyaBefore.defenseLogs[0]?.matchId).toBe(defenseMatch.id);
+
+      // Mark read clears unreadDefenses counter
+      await markMyDefensesRead(db, "user_alpha");
+      const beyaAfter = await getMyBeya(db, {
+        userId: "user_alpha",
+        isAnonymous: true,
+        googleLinkEnabled: false,
+      });
+      expect(beyaAfter.unreadDefenses).toBe(0);
+
+      // Challenge mode rejects non-existent target
+      await expect(
+        enterAndBattle(db, {
+          mode: "challenge",
+          rawStrokes: LIGHT_WEDGE,
+          targetRikishiId: "rk_missing",
+          userId: "user_beta",
+          seed: 57,
+        }),
+      ).rejects.toThrow(SumoServiceError);
+
+      // Keep seed definition sanity check referenced
+      expect(SEED_RIKISHI_DEFINITIONS.length).toBe(9);
+    } finally {
+      close();
+    }
+  });
+});

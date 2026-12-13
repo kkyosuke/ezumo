@@ -14,7 +14,7 @@
     "format": "bun fmt --no-script",
     "format:check": "bun fmt --no-script --check",
     "typecheck": "next typegen && bun check --no-script && tsc --noEmit",
-    "test": "bun run test:unit",
+    "test": "bun run test:unit && bun run test:scenario",
     "test:unit": "bun test src scripts",
     "test:scenario": "bun test tests/scenarios",
     "test:e2e": "bun run db:migrate:local && playwright test",

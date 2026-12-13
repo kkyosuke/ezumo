@@ -1,0 +1,133 @@
+import { describe, expect, test } from "bun:test";
+import {
+  analyzeStrokes,
+  classifyInkPercent,
+  getInkMaterialSpec,
+  getWeightClassMaxInkPercent,
+  normalizeAndValidateStrokes,
+  parseStoredStrokes,
+  simplifyPolylineRdp,
+} from "./inkPhysics";
+import { SEED_RIKISHI_DEFINITIONS } from "./seedRikishi";
+import type { InkStroke } from "./types";
+
+describe("inkPhysics", () => {
+  test("classifies ink percentage boundaries cleanly across 3 weight classes", () => {
+    expect(classifyInkPercent(0)).toBeNull();
+    expect(classifyInkPercent(4.9)).toBeNull();
+    expect(classifyInkPercent(5)).toBe("light");
+    expect(classifyInkPercent(30)).toBe("light");
+    expect(classifyInkPercent(30.1)).toBe("mid");
+    expect(classifyInkPercent(65)).toBe("mid");
+    expect(classifyInkPercent(65.1)).toBe("heavy");
+    expect(classifyInkPercent(100)).toBe("heavy");
+    expect(getWeightClassMaxInkPercent("light")).toBe(30);
+    expect(getWeightClassMaxInkPercent("mid")).toBe(65);
+    expect(getWeightClassMaxInkPercent("heavy")).toBe(100);
+  });
+
+  test("differentiates rubber (high restitution) and ice (low friction) ink materials", () => {
+    const black = getInkMaterialSpec("black");
+    const red = getInkMaterialSpec("red");
+    const blue = getInkMaterialSpec("blue");
+    expect(red.restitution).toBeGreaterThan(black.restitution);
+    expect(blue.friction).toBeLessThan(black.friction);
+  });
+
+  test("simplifies collinear points with RDP while preserving corners", () => {
+    const line: readonly (readonly [number, number])[] = [
+      [10, 10],
+      [50, 10],
+      [90, 10],
+      [90, 90],
+    ];
+    const simplified = simplifyPolylineRdp(line, 2);
+    expect(simplified).toEqual([
+      [10, 10],
+      [90, 10],
+      [90, 90],
+    ]);
+  });
+
+  test("computes lower stability for tall narrow shape than wide low base", () => {
+    const wideBase: InkStroke[] = [
+      {
+        mat: "black",
+        pts: [
+          [40, 220],
+          [200, 220],
+          [160, 170],
+          [80, 170],
+          [40, 220],
+        ],
+      },
+    ];
+    const tallStick: InkStroke[] = [
+      {
+        mat: "black",
+        pts: [
+          [120, 40],
+          [120, 220],
+          [128, 40],
+        ],
+      },
+    ];
+    const aWide = analyzeStrokes(wideBase);
+    const aTall = analyzeStrokes(tallStick);
+    expect(aWide.stabilityScore).toBeGreaterThan(aTall.stabilityScore);
+    expect(aWide.footSpan).toBeGreaterThan(aTall.footSpan);
+  });
+
+  test("rejects malformed, under-min, and over-cap strokes", () => {
+    expect(normalizeAndValidateStrokes([]).ok).toBe(false);
+    expect(
+      normalizeAndValidateStrokes([
+        {
+          mat: "gold",
+          pts: [
+            [0, 0],
+            [100, 100],
+          ],
+        },
+      ]).ok,
+    ).toBe(false);
+    expect(
+      normalizeAndValidateStrokes([
+        {
+          mat: "black",
+          pts: [
+            [10, 10],
+            [20, 10],
+          ],
+        },
+      ]).ok,
+    ).toBe(false);
+
+    const heavyStrokes: InkStroke[] = [
+      {
+        mat: "black",
+        pts: [
+          [20, 200],
+          [220, 200],
+          [220, 40],
+          [20, 40],
+          [20, 200],
+        ],
+      },
+    ];
+    expect(normalizeAndValidateStrokes(heavyStrokes, { maxInkPercent: 30 }).ok).toBe(false);
+    const okHeavy = normalizeAndValidateStrokes(heavyStrokes);
+    expect(okHeavy.ok).toBe(true);
+    if (okHeavy.ok) {
+      expect(okHeavy.analysis.weightClass).toBe("heavy");
+      expect(parseStoredStrokes(JSON.stringify(okHeavy.strokes)).length).toBe(1);
+    }
+  });
+
+  test("all built-in NPC seed rikishi match their declared weightClass", () => {
+    for (const def of SEED_RIKISHI_DEFINITIONS) {
+      const analysis = analyzeStrokes(def.strokes);
+      expect(analysis.weightClass).toBe(def.expectedClass);
+    }
+  });
+});
