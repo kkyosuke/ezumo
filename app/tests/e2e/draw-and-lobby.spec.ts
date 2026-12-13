@@ -1,0 +1,172 @@
+import { expect, type Page, test } from "@playwright/test";
+
+async function assertU1Viewport(page: Page, expectPrimaryCtaHeight = 0) {
+  const metrics = await page.evaluate(() => {
+    const noHorizontalOverflow =
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+    const noVerticalOverflow =
+      document.documentElement.scrollHeight <= document.documentElement.clientHeight;
+    let minFontPx = Infinity;
+    for (const el of document.querySelectorAll("h1, h2, h3, p, span, a, button, label, div")) {
+      if (!el.textContent?.trim()) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const size = Number.parseFloat(getComputedStyle(el).fontSize);
+      if (Number.isFinite(size) && size < minFontPx) {
+        minFontPx = size;
+      }
+    }
+    let minTouchPx = Infinity;
+    for (const el of document.querySelectorAll("a, button")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        minTouchPx = Math.min(minTouchPx, rect.width, rect.height);
+      }
+    }
+    return { noHorizontalOverflow, noVerticalOverflow, minFontPx, minTouchPx };
+  });
+
+  expect(metrics.noHorizontalOverflow).toBe(true);
+  expect(metrics.noVerticalOverflow).toBe(true);
+  expect(metrics.minFontPx).toBeGreaterThanOrEqual(12);
+  expect(metrics.minTouchPx).toBeGreaterThanOrEqual(44);
+
+  if (expectPrimaryCtaHeight > 0) {
+    const cta = page.getByTestId("draw-complete-btn");
+    const box = await cta.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(expectPrimaryCtaHeight);
+  }
+}
+
+async function drawSumoStroke(page: Page, startRatioX: number, endRatioX: number, ratioY: number) {
+  const canvas = page.getByTestId("draw-canvas");
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+  const x1 = box.x + box.width * startRatioX;
+  const x2 = box.x + box.width * endRatioX;
+  const y = box.y + box.height * ratioY;
+  await page.mouse.move(x1, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) {
+    await page.mouse.move(x1 + ((x2 - x1) * i) / 8, y + (i % 2 === 0 ? -4 : 4));
+  }
+  await page.mouse.up();
+}
+
+test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
+  test("navigates S1 class tabs, help modal, and S2 Banzuke + Kinboshi Hall", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 667 });
+    await page.goto("/");
+
+    // Default mid-weight Yokozuna
+    await expect(page.getByRole("heading", { name: "どすこい猫山" })).toBeVisible();
+
+    // Switch weight class tabs
+    await page.getByRole("tab", { name: "軽量級" }).click();
+    await expect(page.getByRole("heading", { name: "一筆ノ富士" })).toBeVisible();
+
+    await page.getByRole("tab", { name: "ヘビー級" }).click();
+    await expect(page.getByRole("heading", { name: "鉄壁ピラミッド海" })).toBeVisible();
+
+    // Open & close "?" help modal
+    await page.getByRole("button", { name: "遊び方を見る" }).click();
+    await expect(page.getByRole("dialog", { name: "イラスト相撲の遊び方" })).toBeVisible();
+    await page.getByRole("button", { name: "閉じる" }).click();
+    await expect(page.getByRole("dialog", { name: "イラスト相撲の遊び方" })).toBeHidden();
+
+    // Navigate to S2 Banzuke
+    await page.getByRole("link", { name: "番付表を見る" }).click();
+    await expect(page).toHaveURL(/\/banzuke\?class=heavy/);
+    await expect(page.getByRole("heading", { name: "番付表・金星の殿堂" })).toBeVisible();
+    await expect(page.getByText("鉄壁ピラミッド海")).toBeVisible();
+    await assertU1Viewport(page);
+
+    // Toggle Kinboshi Hall tab
+    const kinboshiTab = page.getByRole("tab", { name: /金星の殿堂/ });
+    await kinboshiTab.click();
+    await expect(kinboshiTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText(/まだ金星は生まれていません|金星獲得/)).toBeVisible();
+
+    // Switch back to rankings and click 挑む -> S3 Draw Studio in challenge mode
+    await page.getByRole("tab", { name: "連勝番付" }).click();
+    await page.getByRole("link", { name: "挑む" }).first().click();
+    await expect(page).toHaveURL(/\/draw\?mode=challenge&target=npc_heavy_yokozuna/);
+    await expect(page.getByTestId("draw-mode-caption")).toContainText("鉄壁ピラミッド海");
+  });
+
+  test("draws a multi-material rikishi in S3, runs trial drop, confirms S4, and executes a real D1 match", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 667 });
+    await page.goto("/draw?mode=streak");
+    await expect(page.getByTestId("draw-canvas")).toBeVisible();
+    await expect(page.getByTestId("draw-complete-btn")).toBeDisabled();
+    await assertU1Viewport(page, 64);
+
+    // Draw base stroke in black
+    await drawSumoStroke(page, 0.15, 0.85, 0.82);
+    // Switch to rubber (red) and draw upper arch
+    await page.getByRole("radio", { name: "赤・ゴム" }).click();
+    await drawSumoStroke(page, 0.2, 0.8, 0.55);
+    // Switch to ice (blue) and draw shoulder bar
+    await page.getByRole("radio", { name: "青・氷" }).click();
+    await drawSumoStroke(page, 0.25, 0.75, 0.32);
+
+    // Ink meter & class badge should update and enable CTA
+    await expect(page.getByTestId("draw-class-label")).not.toHaveText("もっと描こう");
+    await expect(page.getByTestId("draw-complete-btn")).toBeEnabled();
+
+    // Run 1.5s local trial drop
+    await page.getByRole("button", { name: "試落" }).click();
+    await expect(page.getByTestId("trial-verdict")).toBeVisible();
+
+    // Open S4 confirm sheet and enter battle
+    await page.getByTestId("draw-complete-btn").click();
+    await expect(page.getByRole("dialog", { name: "土俵入り確認" })).toBeVisible();
+
+    await page.getByRole("textbox", { name: /しこ名/ }).fill("テスト乃山");
+    await page.getByRole("textbox", { name: /親方名/ }).fill("検証親方");
+    await page.getByTestId("start-battle-btn").click();
+
+    // Wait for Server Action to run Matter.js on worker + write D1 + redirect to /battle/mt_*
+    await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+    await expect(page.getByTestId("battle-kimarite")).toBeVisible();
+    await expect(page.getByText("テスト乃山")).toBeVisible();
+
+    // Anonymous Better Auth session cookie must now be set as HttpOnly
+    const cookies = await context.cookies();
+    const sessionCookie = cookies.find((c) => c.name.includes("session_token"));
+    expect(sessionCookie).toBeDefined();
+    expect(sessionCookie?.httpOnly).toBe(true);
+  });
+
+  test("enforces Yokozuna weight class ink cap and opponent comparison toggle in S3", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 667 });
+    await page.goto("/draw?mode=yokozuna&class=light");
+
+    await expect(page.getByTestId("draw-mode-caption")).toContainText("一筆ノ富士");
+    await expect(page.getByTestId("draw-mode-caption")).toContainText("上限30%");
+    await expect(page.getByTestId("draw-ink-pct")).toContainText("/ 30%");
+
+    const ghostBtn = page.getByRole("button", { name: "相手比較" });
+    await expect(ghostBtn).toHaveAttribute("aria-pressed", "true");
+    await ghostBtn.click();
+    await expect(ghostBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Draw several long strokes — ink cap must keep percentage <= 30%
+    await drawSumoStroke(page, 0.1, 0.9, 0.25);
+    await drawSumoStroke(page, 0.1, 0.9, 0.5);
+    await drawSumoStroke(page, 0.1, 0.9, 0.75);
+    await drawSumoStroke(page, 0.1, 0.9, 0.85);
+
+    const pctText = (await page.getByTestId("draw-ink-pct").textContent()) ?? "";
+    const match = /^(\d+)%\s*\/\s*30%/.exec(pctText.trim());
+    expect(match).not.toBeNull();
+    expect(Number(match?.[1] ?? 999)).toBeLessThanOrEqual(30);
+    await expect(page.getByTestId("draw-class-label")).toHaveText("軽量級");
+  });
+});

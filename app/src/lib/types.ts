@@ -173,3 +173,6 @@ export interface MyBeyaDto {
   readonly defenseLogs: readonly DefenseLogEntryDto[];
   readonly earnedKinboshi: readonly DefenseLogEntryDto[];
 }
+
+export type ActionResult<T> =
+  { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: string };

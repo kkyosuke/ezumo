@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { isWeightClass } from "@/lib/inkPhysics";
 import { readTrimmedString } from "@/lib/jsonGuards";
-import type { MatchDetailDto, MatchMode, WeightClass } from "@/lib/types";
+import type { ActionResult, MatchDetailDto, MatchMode, WeightClass } from "@/lib/types";
 import {
   ActionGuardError,
   assertActionInputRecord,
@@ -13,9 +13,6 @@ import { ensurePlayerSessionForAction, getActiveSessionFromHeaders } from "@/ser
 import { createAppDatabase } from "@/server/db";
 import { getServerRuntimeEnv } from "@/server/env";
 import { enterAndBattle, nextStreakBattle, SumoServiceError } from "@/server/sumo/service";
-
-export type ActionResult<T> =
-  { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: string };
 
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 

@@ -13,7 +13,8 @@ test.describe("platform core on local workerd preview + D1", () => {
     expect(response?.headers()["permissions-policy"]).toContain("camera=()");
     expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
 
-    await expect(page.getByRole("heading", { name: "描いた絵がそのまま力士になる" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "どすこい猫山" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /力士を描いて勝ち抜き場所へ/ })).toBeVisible();
 
     const layoutCheck = await page.evaluate(() => {
       const noHorizontalOverflow =
@@ -39,14 +40,10 @@ test.describe("platform core on local workerd preview + D1", () => {
           minTouchPx = Math.min(minTouchPx, rect.width, rect.height);
         }
       }
-      const ctaEl = document.querySelector("p");
-      const mainCtaHeight = ctaEl
-        ? Math.max(
-            ...Array.from(document.querySelectorAll("p")).map(
-              (p) => p.getBoundingClientRect().height,
-            ),
-          )
-        : 0;
+      const ctaEl = Array.from(document.querySelectorAll("a")).find((a) =>
+        a.textContent?.includes("力士を描いて勝ち抜き場所へ"),
+      );
+      const mainCtaHeight = ctaEl ? ctaEl.getBoundingClientRect().height : 0;
       return { noHorizontalOverflow, noVerticalOverflow, minFontPx, minTouchPx, mainCtaHeight };
     });
 
