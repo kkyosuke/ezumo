@@ -1,0 +1,69 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: rgba(31, 25, 22, 0.58);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+
+@media (min-width: 520px) {
+  .backdrop {
+    align-items: center;
+  }
+}
+
+.dialog {
+  width: 100%;
+  max-width: 436px;
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  box-shadow: 0 6px 0 var(--sumo-border);
+  overflow: hidden;
+}
+
+.header {
+  min-height: 52px;
+  padding: 6px 8px 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--sumo-font-display);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.closeBtn {
+  min-width: var(--sumo-touch-min);
+  min-height: var(--sumo-touch-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  color: var(--sumo-white);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  font-size: 1.125rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.body {
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 0.875rem;
+}

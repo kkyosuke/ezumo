@@ -1,0 +1,180 @@
+.root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tabBtn {
+  min-height: var(--sumo-touch-min);
+  padding: 6px 4px;
+  background-color: var(--sumo-paper);
+  color: var(--sumo-ink);
+  border: var(--sumo-soft-border);
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tabBtnActive {
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+  border: var(--sumo-frame-border);
+}
+
+.spotlight {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px;
+  gap: 8px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow);
+  overflow: hidden;
+}
+
+.spotTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.yokoBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  background-color: var(--sumo-gold-soft);
+  color: var(--sumo-ink);
+  border: 1.5px solid var(--sumo-border);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.statsBadge {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  color: var(--sumo-vermilion);
+}
+
+.stageBox {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.previewWrap {
+  animation: sumoSway 2.4s ease-in-out infinite;
+}
+
+@keyframes sumoSway {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(1.5deg);
+  }
+}
+
+.dohyoBar {
+  width: 170px;
+  height: 10px;
+  background-color: var(--sumo-dohyo);
+  border: 1.5px solid var(--sumo-dohyo-edge);
+}
+
+.yokoName {
+  margin: 4px 0 0;
+  font-family: var(--sumo-font-display);
+  font-size: 1.25rem;
+  font-weight: 900;
+  text-align: center;
+}
+
+.yokoMeta {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--sumo-ink-muted);
+  text-align: center;
+}
+
+.kinboshiHint {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  color: var(--sumo-vermilion-dk);
+  text-align: center;
+}
+
+.subActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.subBtn {
+  min-height: var(--sumo-touch-min);
+  padding: 6px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow-sm);
+}
+
+.subBtnAccent {
+  background-color: var(--sumo-gold-soft);
+  color: var(--sumo-ink);
+}
+
+.subBtnNeutral {
+  background-color: var(--sumo-bg);
+  color: var(--sumo-ink);
+}
+
+.primaryCta {
+  min-height: var(--sumo-cta-height);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow);
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.primaryCtaMain {
+  font-size: 1.0625rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.primaryCtaSub {
+  font-size: 0.75rem;
+  margin-top: 2px;
+}

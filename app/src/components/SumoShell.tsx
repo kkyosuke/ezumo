@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import styles from "./SumoShell.module.css";
+import { SumoShellControls } from "./SumoShellControls";
 
 interface SumoShellProps {
   readonly headerActions?: ReactNode;
@@ -18,7 +19,10 @@ export function SumoShell({ headerActions, children }: SumoShellProps) {
             </span>
             <span>イラスト相撲</span>
           </Link>
-          <div className={styles.actions}>{headerActions}</div>
+          <div className={styles.actions}>
+            {headerActions}
+            <SumoShellControls />
+          </div>
         </header>
         <main className={styles.main}>{children}</main>
       </div>

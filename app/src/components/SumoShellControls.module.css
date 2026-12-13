@@ -1,0 +1,46 @@
+.controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.iconBtn {
+  min-width: var(--sumo-touch-min);
+  min-height: var(--sumo-touch-min);
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--sumo-bg);
+  color: var(--sumo-ink);
+  border: var(--sumo-soft-border);
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.helpSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background-color: var(--sumo-bg);
+  border: var(--sumo-soft-border);
+}
+
+.helpHeading {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: var(--sumo-ink);
+}
+
+.helpList {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: var(--sumo-ink);
+}
