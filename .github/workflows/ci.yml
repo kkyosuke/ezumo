@@ -49,6 +49,12 @@ jobs:
       - name: Run unit tests
         run: bun run test:unit
 
+      - name: Run game scenario tests
+        run: bun run test:scenario
+
+      - name: Run game mutation tests (Stryker)
+        run: bun run test:mutation
+
       - name: Build OpenNext Worker and local bundle
         run: bun run build:worker
 

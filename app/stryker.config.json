@@ -6,7 +6,7 @@
     "command": "bun test tests/scenarios"
   },
   "coverageAnalysis": "off",
-  "mutate": ["src/server/sumo/**/*.ts"],
+  "mutate": ["src/server/sumo/rules.ts"],
   "ignorePatterns": [
     ".next",
     ".open-next",

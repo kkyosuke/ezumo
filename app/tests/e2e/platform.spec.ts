@@ -92,4 +92,35 @@ test.describe("platform core on local workerd preview + D1", () => {
     expect(res?.status()).toBe(404);
     await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
   });
+
+  test("serves seeded /api/banzuke, guest /api/me/beya, and validates /api/matches/[id] on local D1", async ({
+    request,
+  }) => {
+    const banzukeRes = await request.get("/api/banzuke");
+    expect(banzukeRes.status()).toBe(200);
+    expect(banzukeRes.headers()["cache-control"]).toContain("no-store");
+    const banzuke = (await banzukeRes.json()) as {
+      byClass: {
+        light: { yokozuna: { id: string } | null };
+        mid: { yokozuna: { id: string } | null };
+        heavy: { yokozuna: { id: string } | null };
+      };
+    };
+    expect(banzuke.byClass.light.yokozuna?.id).toBe("npc_light_yokozuna");
+    expect(banzuke.byClass.mid.yokozuna?.id).toBe("npc_mid_yokozuna");
+    expect(banzuke.byClass.heavy.yokozuna?.id).toBe("npc_heavy_yokozuna");
+
+    const beyaRes = await request.get("/api/me/beya");
+    expect(beyaRes.status()).toBe(200);
+    expect(beyaRes.headers()["cache-control"]).toContain("no-store");
+    const beya = (await beyaRes.json()) as { authenticated: boolean; unreadDefenses: number };
+    expect(beya.authenticated).toBe(false);
+    expect(beya.unreadDefenses).toBe(0);
+
+    const missingMatch = await request.get("/api/matches/mt_does_not_exist");
+    expect(missingMatch.status()).toBe(404);
+
+    const badMatch = await request.get("/api/matches/bad.id!");
+    expect(badMatch.status()).toBe(400);
+  });
 });

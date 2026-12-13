@@ -31,6 +31,11 @@ class SqliteD1PreparedStatement {
   }
 
   private normalizeParams(): (string | number | Uint8Array | null)[] {
+    if (this.params.length > 100) {
+      throw new Error(
+        `D1_ERROR: too many SQL variables (${this.params.length} > 100 limit per statement)`,
+      );
+    }
     return this.params.map((value) => {
       if (value === undefined || value === null) {
         return null;

@@ -1,0 +1,416 @@
+import Matter from "matter-js";
+import { DRAW_CANVAS_SIZE, getInkMaterialSpec } from "@/lib/inkPhysics";
+import type { InkStroke, Kimarite, MatchReplayData, MatchSide, ReplayFrame } from "@/lib/types";
+import {
+  classifyRingOutKimarite,
+  classifyToppleKimarite,
+  computeAgilityScale,
+  computeTargetMass,
+  DOHYO_CENTER_X,
+  DOHYO_HALF_WIDTH,
+  DOHYO_HEIGHT,
+  DOHYO_Y,
+  getBattlePhase,
+  isRingOutPosition,
+  PHASE2_END_STEP,
+  resolveTimeoutWinner,
+  STAGE_HEIGHT,
+  STAGE_WIDTH,
+} from "./rules";
+
+export { DOHYO_HALF_WIDTH, DOHYO_Y, STAGE_HEIGHT, STAGE_WIDTH };
+
+export const STAGE_DRAW_SCALE = 0.5;
+export const STROKE_THICKNESS_STAGE = 7;
+
+const STEP_DT_MS = 1000 / 60;
+const MAX_STEPS = 900;
+const TOPPLE_ANGLE_RAD = 1.42;
+const TOPPLE_HOLD_STEPS = 18;
+
+export interface SimulateMatchInput {
+  readonly eastStrokes: readonly InkStroke[];
+  readonly eastInkPercent: number;
+  readonly westStrokes: readonly InkStroke[];
+  readonly westInkPercent: number;
+  readonly seed: number;
+}
+
+export interface SimulateMatchResult {
+  readonly winnerSide: MatchSide;
+  readonly kimarite: Kimarite;
+  readonly durationMs: number;
+  readonly replay: MatchReplayData;
+}
+
+function createMulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function round3(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+function normalizeAngle(angle: number): number {
+  let a = angle % (Math.PI * 2);
+  if (a > Math.PI) a -= Math.PI * 2;
+  if (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+interface BuiltRikishiBody {
+  readonly body: Matter.Body;
+  readonly anchorOffset: readonly [number, number];
+  readonly agility: number;
+}
+
+function buildRikishiBody(options: {
+  readonly strokes: readonly InkStroke[];
+  readonly inkPercent: number;
+  readonly label: MatchSide;
+  readonly spawnCenterX: number;
+  readonly mirrorX: boolean;
+}): BuiltRikishiBody {
+  const parts: Matter.Body[] = [];
+  let totalLen = 0;
+  let weightedFriction = 0;
+  let weightedFrictionStatic = 0;
+  let weightedRestitution = 0;
+
+  for (const stroke of options.strokes) {
+    const matSpec = getInkMaterialSpec(stroke.mat);
+    for (let i = 1; i < stroke.pts.length; i += 1) {
+      const p0 = stroke.pts[i - 1]!;
+      const p1 = stroke.pts[i]!;
+      const x0 = (options.mirrorX ? DRAW_CANVAS_SIZE - p0[0] : p0[0]) * STAGE_DRAW_SCALE;
+      const y0 = p0[1] * STAGE_DRAW_SCALE;
+      const x1 = (options.mirrorX ? DRAW_CANVAS_SIZE - p1[0] : p1[0]) * STAGE_DRAW_SCALE;
+      const y1 = p1[1] * STAGE_DRAW_SCALE;
+
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const len = Math.hypot(dx, dy);
+      if (len < 1.5) {
+        continue;
+      }
+      const midX = (x0 + x1) / 2;
+      const midY = (y0 + y1) / 2;
+      const angle = Math.atan2(dy, dx);
+
+      totalLen += len;
+      weightedFriction += matSpec.friction * len;
+      weightedFrictionStatic += matSpec.frictionStatic * len;
+      weightedRestitution += matSpec.restitution * len;
+
+      parts.push(
+        Matter.Bodies.rectangle(
+          midX,
+          midY,
+          len + STROKE_THICKNESS_STAGE * 0.65,
+          STROKE_THICKNESS_STAGE,
+          {
+            angle,
+            chamfer: { radius: STROKE_THICKNESS_STAGE * 0.45 },
+            friction: matSpec.friction,
+            frictionStatic: matSpec.frictionStatic,
+            restitution: matSpec.restitution,
+            density: 0.002 * matSpec.densityFactor,
+            label: options.label,
+          },
+        ),
+      );
+    }
+  }
+
+  const effFriction = totalLen > 0 ? weightedFriction / totalLen : 0.62;
+  const effFrictionStatic = totalLen > 0 ? weightedFrictionStatic / totalLen : 0.72;
+  const effRestitution = totalLen > 0 ? weightedRestitution / totalLen : 0.2;
+
+  if (parts.length === 0) {
+    parts.push(
+      Matter.Bodies.rectangle(60, 100, 32, 32, {
+        friction: effFriction,
+        frictionStatic: effFrictionStatic,
+        restitution: effRestitution,
+        label: options.label,
+      }),
+    );
+  }
+
+  const compound = Matter.Body.create({
+    parts,
+    label: options.label,
+    friction: effFriction,
+    frictionStatic: effFrictionStatic,
+    restitution: effRestitution,
+    frictionAir: 0.024,
+  });
+
+  const anchorOffset: readonly [number, number] = [
+    round1(-compound.position.x),
+    round1(-compound.position.y),
+  ];
+
+  const targetMass = computeTargetMass(options.inkPercent);
+  Matter.Body.setMass(compound, targetMass);
+  const minInertia = targetMass * 900;
+  if (compound.inertia < minInertia) {
+    Matter.Body.setInertia(compound, minInertia);
+  }
+
+  const dohyoTopY = DOHYO_Y - DOHYO_HEIGHT / 2;
+  const shiftX = options.spawnCenterX - (compound.bounds.min.x + compound.bounds.max.x) / 2;
+  const shiftY = dohyoTopY - 3 - compound.bounds.max.y;
+  Matter.Body.translate(compound, { x: shiftX, y: shiftY });
+
+  return {
+    body: compound,
+    anchorOffset,
+    agility: computeAgilityScale(targetMass),
+  };
+}
+
+export function simulateSumoMatch(input: SimulateMatchInput): SimulateMatchResult {
+  const rng = createMulberry32(input.seed);
+  const engine = Matter.Engine.create({
+    gravity: { x: 0, y: 1.35, scale: 0.001 },
+    positionIterations: 8,
+    velocityIterations: 6,
+  });
+
+  const dohyoPlank = Matter.Bodies.rectangle(
+    DOHYO_CENTER_X,
+    DOHYO_Y,
+    DOHYO_HALF_WIDTH * 2,
+    DOHYO_HEIGHT,
+    {
+      isStatic: true,
+      friction: 0.65,
+      frictionStatic: 0.75,
+      restitution: 0.15,
+      label: "dohyo",
+    },
+  );
+
+  const eastBuilt = buildRikishiBody({
+    strokes: input.eastStrokes,
+    inkPercent: input.eastInkPercent,
+    label: "east",
+    spawnCenterX: DOHYO_CENTER_X - 78,
+    mirrorX: false,
+  });
+  const westBuilt = buildRikishiBody({
+    strokes: input.westStrokes,
+    inkPercent: input.westInkPercent,
+    label: "west",
+    spawnCenterX: DOHYO_CENTER_X + 78,
+    mirrorX: true,
+  });
+
+  Matter.Composite.add(engine.world, [dohyoPlank, eastBuilt.body, westBuilt.body]);
+
+  let hadContact = false;
+  let stepImpact = 0;
+
+  Matter.Events.on(engine, "collisionStart", (event) => {
+    for (const pair of event.pairs) {
+      const aLabel = pair.bodyA.parent.label;
+      const bLabel = pair.bodyB.parent.label;
+      if ((aLabel === "east" && bLabel === "west") || (aLabel === "west" && bLabel === "east")) {
+        hadContact = true;
+        const relSpeed = Math.hypot(
+          eastBuilt.body.velocity.x - westBuilt.body.velocity.x,
+          eastBuilt.body.velocity.y - westBuilt.body.velocity.y,
+        );
+        stepImpact = Math.max(stepImpact, Math.min(1, relSpeed / 6));
+      }
+    }
+  });
+
+  const frames: ReplayFrame[] = [];
+  let eastToppleSteps = 0;
+  let westToppleSteps = 0;
+  let dohyoTilt = 0;
+  let winnerSide: MatchSide | null = null;
+  let kimarite: Kimarite = "寄り切り";
+  let finishStep = MAX_STEPS;
+
+  const suddenDeathBias = rng() < 0.5 ? 1 : -1;
+
+  for (let step = 0; step <= MAX_STEPS; step += 1) {
+    const phase = getBattlePhase(step);
+
+    if (step > 0) {
+      if (phase === 1 && step % 10 === 0) {
+        const jitterE = 0.85 + rng() * 0.35;
+        const jitterW = 0.85 + rng() * 0.35;
+        const dirE = eastBuilt.body.position.x < westBuilt.body.position.x ? 1 : -1;
+        const dirW = -dirE;
+        Matter.Body.applyForce(eastBuilt.body, eastBuilt.body.position, {
+          x: dirE * 0.011 * eastBuilt.body.mass * eastBuilt.agility * jitterE,
+          y: -0.006 * eastBuilt.body.mass * eastBuilt.agility,
+        });
+        Matter.Body.applyForce(westBuilt.body, westBuilt.body.position, {
+          x: dirW * 0.011 * westBuilt.body.mass * westBuilt.agility * jitterW,
+          y: -0.006 * westBuilt.body.mass * westBuilt.agility,
+        });
+      } else if (phase === 2 && step % 9 === 0) {
+        const tapE = (rng() - 0.32) * 0.012;
+        const tapW = (rng() - 0.32) * 0.012;
+        const centerDirE = Math.sign(westBuilt.body.position.x - eastBuilt.body.position.x) || 1;
+        const centerDirW = -centerDirE;
+        Matter.Body.applyForce(eastBuilt.body, eastBuilt.body.position, {
+          x: centerDirE * tapE * eastBuilt.body.mass * eastBuilt.agility,
+          y: -(0.005 + rng() * 0.006) * eastBuilt.body.mass * eastBuilt.agility,
+        });
+        Matter.Body.applyForce(westBuilt.body, westBuilt.body.position, {
+          x: centerDirW * tapW * westBuilt.body.mass * westBuilt.agility,
+          y: -(0.005 + rng() * 0.006) * westBuilt.body.mass * westBuilt.agility,
+        });
+      } else if (phase === 3) {
+        const progress = (step - PHASE2_END_STEP) / (MAX_STEPS - PHASE2_END_STEP);
+        dohyoTilt =
+          Math.sin(progress * Math.PI * 3.5) * (0.07 + progress * 0.14) +
+          suddenDeathBias * progress * 0.12;
+        Matter.Body.setAngle(dohyoPlank, dohyoTilt);
+        if (step % 7 === 0) {
+          const push = (0.009 + progress * 0.012) * (0.7 + rng() * 0.6);
+          const dirE = Math.sign(westBuilt.body.position.x - eastBuilt.body.position.x) || 1;
+          Matter.Body.applyForce(eastBuilt.body, eastBuilt.body.position, {
+            x: dirE * push * eastBuilt.body.mass * eastBuilt.agility,
+            y: -(0.008 + progress * 0.006) * eastBuilt.body.mass * eastBuilt.agility,
+          });
+          Matter.Body.applyForce(westBuilt.body, westBuilt.body.position, {
+            x: -dirE * push * westBuilt.body.mass * westBuilt.agility,
+            y: -(0.008 + progress * 0.006) * westBuilt.body.mass * westBuilt.agility,
+          });
+        }
+      }
+
+      stepImpact = 0;
+      Matter.Engine.update(engine, STEP_DT_MS);
+    }
+
+    const eastAngle = normalizeAngle(eastBuilt.body.angle);
+    const westAngle = normalizeAngle(westBuilt.body.angle);
+
+    if (step % 2 === 0 || step === MAX_STEPS) {
+      frames.push([
+        Math.round(step * STEP_DT_MS),
+        round1(eastBuilt.body.position.x),
+        round1(eastBuilt.body.position.y),
+        round3(eastAngle),
+        round1(westBuilt.body.position.x),
+        round1(westBuilt.body.position.y),
+        round3(westAngle),
+        round3(dohyoTilt),
+        phase,
+        round3(stepImpact),
+      ]);
+    }
+
+    const eastOut = isRingOutPosition(eastBuilt.body.position.x, eastBuilt.body.position.y);
+    const westOut = isRingOutPosition(westBuilt.body.position.x, westBuilt.body.position.y);
+
+    if (eastOut || westOut) {
+      finishStep = step;
+      if (eastOut && !westOut) {
+        winnerSide = "west";
+        kimarite = classifyRingOutKimarite({
+          hadContact,
+          phase,
+          loserSpeed: Math.hypot(eastBuilt.body.velocity.x, eastBuilt.body.velocity.y),
+        });
+      } else if (westOut && !eastOut) {
+        winnerSide = "east";
+        kimarite = classifyRingOutKimarite({
+          hadContact,
+          phase,
+          loserSpeed: Math.hypot(westBuilt.body.velocity.x, westBuilt.body.velocity.y),
+        });
+      } else {
+        winnerSide = eastBuilt.body.position.y >= westBuilt.body.position.y ? "west" : "east";
+        kimarite = phase === 3 ? "うっちゃり" : "押し出し";
+      }
+      break;
+    }
+
+    eastToppleSteps = Math.abs(eastAngle) >= TOPPLE_ANGLE_RAD ? eastToppleSteps + 1 : 0;
+    westToppleSteps = Math.abs(westAngle) >= TOPPLE_ANGLE_RAD ? westToppleSteps + 1 : 0;
+
+    if (eastToppleSteps >= TOPPLE_HOLD_STEPS || westToppleSteps >= TOPPLE_HOLD_STEPS) {
+      finishStep = step;
+      if (eastToppleSteps >= TOPPLE_HOLD_STEPS && westToppleSteps < TOPPLE_HOLD_STEPS) {
+        winnerSide = "west";
+        kimarite = classifyToppleKimarite({
+          hadContact,
+          winnerAbove: westBuilt.body.position.y < eastBuilt.body.position.y - 8,
+        });
+      } else if (westToppleSteps >= TOPPLE_HOLD_STEPS && eastToppleSteps < TOPPLE_HOLD_STEPS) {
+        winnerSide = "east";
+        kimarite = classifyToppleKimarite({
+          hadContact,
+          winnerAbove: eastBuilt.body.position.y < westBuilt.body.position.y - 8,
+        });
+      } else {
+        winnerSide = Math.abs(eastAngle) <= Math.abs(westAngle) ? "east" : "west";
+        kimarite = "上手投げ";
+      }
+      break;
+    }
+  }
+
+  if (winnerSide === null) {
+    finishStep = MAX_STEPS;
+    winnerSide = resolveTimeoutWinner({
+      eastX: eastBuilt.body.position.x,
+      eastAngle: normalizeAngle(eastBuilt.body.angle),
+      westX: westBuilt.body.position.x,
+      westAngle: normalizeAngle(westBuilt.body.angle),
+    });
+    kimarite = "寄り切り";
+  }
+
+  if (finishStep % 2 === 1) {
+    frames.push([
+      Math.round(finishStep * STEP_DT_MS),
+      round1(eastBuilt.body.position.x),
+      round1(eastBuilt.body.position.y),
+      round3(normalizeAngle(eastBuilt.body.angle)),
+      round1(westBuilt.body.position.x),
+      round1(westBuilt.body.position.y),
+      round3(normalizeAngle(westBuilt.body.angle)),
+      round3(dohyoTilt),
+      getBattlePhase(finishStep),
+      round3(stepImpact),
+    ]);
+  }
+
+  Matter.World.clear(engine.world, false);
+  Matter.Engine.clear(engine);
+
+  return {
+    winnerSide,
+    kimarite,
+    durationMs: Math.max(100, Math.round(finishStep * STEP_DT_MS)),
+    replay: {
+      stageWidth: STAGE_WIDTH,
+      stageHeight: STAGE_HEIGHT,
+      dohyoY: DOHYO_Y,
+      dohyoHalfWidth: DOHYO_HALF_WIDTH,
+      eastOffset: eastBuilt.anchorOffset,
+      westOffset: westBuilt.anchorOffset,
+      frames,
+    },
+  };
+}
