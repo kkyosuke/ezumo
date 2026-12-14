@@ -23,7 +23,7 @@ export async function generateMetadata({
   if (!SAFE_RIKISHI_ID.test(rikishiId)) {
     return { title: "力士が見つかりません" };
   }
-  const env = await getServerRuntimeEnv();
+  const [env, headerStore] = await Promise.all([getServerRuntimeEnv(), headers()]);
   if (!env.db) {
     return { title: "挑戦状" };
   }
@@ -32,10 +32,12 @@ export async function generateMetadata({
     return { title: "力士が見つかりません" };
   }
 
+  const origin =
+    env.betterAuthUrl ?? resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
   const classLabel = WEIGHT_CLASS_META[target.weightClass].label;
   const title = `「${target.name}」に挑戦状！`;
   const description = `【${classLabel}】最大${target.bestStreak}連勝・勝率${target.winRate}%の手描き力士「${target.name}」に、指で描いた特攻イラストで1タップ勝負！`;
-  const url = buildChallengeUrl(target.id);
+  const url = buildChallengeUrl(target.id, origin);
 
   return {
     title,
@@ -64,7 +66,7 @@ export default async function ChallengePage({
   if (!SAFE_RIKISHI_ID.test(rikishiId)) {
     notFound();
   }
-  const env = await getServerRuntimeEnv();
+  const [env, headerStore] = await Promise.all([getServerRuntimeEnv(), headers()]);
   if (!env.db) {
     notFound();
   }
@@ -73,8 +75,8 @@ export default async function ChallengePage({
     notFound();
   }
 
-  const headerStore = await headers();
-  const origin = resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
+  const origin =
+    env.betterAuthUrl ?? resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
 
   return (
     <SumoShell>

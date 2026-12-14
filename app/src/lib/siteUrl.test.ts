@@ -4,6 +4,7 @@ import {
   buildPublicUrl,
   buildXShareIntentUrl,
   computeXWeightedLength,
+  isSafeGoogleOAuthRedirectUrl,
   normalizeHttpOrigin,
   normalizePagePath,
   normalizePublicUrl,
@@ -61,5 +62,39 @@ describe("siteUrl", () => {
     });
     expect(new URL(emptyTagsIntent).searchParams.has("hashtags")).toBe(false);
     expect(computeXWeightedLength("abcあ")).toBe(5);
+  });
+
+  test("validates Google OAuth redirect URLs strictly against host allowlist", () => {
+    expect(
+      isSafeGoogleOAuthRedirectUrl(
+        "https://accounts.google.com/o/oauth2/v2/auth?client_id=abc",
+        "https://paper-sumo.kyosuke.dev",
+      ),
+    ).toBe(true);
+    expect(
+      isSafeGoogleOAuthRedirectUrl(
+        "https://paper-sumo.kyosuke.dev/api/auth/callback/google",
+        "https://paper-sumo.kyosuke.dev",
+      ),
+    ).toBe(true);
+
+    expect(
+      isSafeGoogleOAuthRedirectUrl("https://evil.example/oauth", "https://paper-sumo.kyosuke.dev"),
+    ).toBe(false);
+    expect(
+      isSafeGoogleOAuthRedirectUrl(
+        "https://accounts.google.com.evil.example/",
+        "https://paper-sumo.kyosuke.dev",
+      ),
+    ).toBe(false);
+    expect(isSafeGoogleOAuthRedirectUrl("http://accounts.google.com/o/oauth2/v2/auth")).toBe(false);
+    expect(isSafeGoogleOAuthRedirectUrl("https://user:pass@accounts.google.com/")).toBe(false);
+    expect(isSafeGoogleOAuthRedirectUrl("javascript:alert(1)")).toBe(false);
+    expect(
+      isSafeGoogleOAuthRedirectUrl(
+        "https://paper-sumo.kyosuke.dev/my-beya",
+        "https://paper-sumo.kyosuke.dev",
+      ),
+    ).toBe(false);
   });
 });

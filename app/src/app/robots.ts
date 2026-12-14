@@ -1,7 +1,16 @@
 import type { MetadataRoute } from "next";
-import { buildPublicUrl } from "@/lib/siteUrl";
+import { headers } from "next/headers";
+import { buildPublicUrl, DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
+import { getServerRuntimeEnv } from "@/server/env";
+import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
 
-export default function robots(): MetadataRoute.Robots {
+export const dynamic = "force-dynamic";
+
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const [env, headerStore] = await Promise.all([getServerRuntimeEnv(), headers()]);
+  const origin =
+    env.betterAuthUrl ?? resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
+
   return {
     rules: [
       {
@@ -10,6 +19,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/api/", "/my-beya"],
       },
     ],
-    sitemap: buildPublicUrl("/sitemap.xml"),
+    sitemap: buildPublicUrl("/sitemap.xml", origin),
   };
 }

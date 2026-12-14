@@ -90,6 +90,8 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
       expect(s8Res?.status()).toBe(200);
       await expect(pageB).toHaveTitle(/防衛テスト丸/);
       await expect(pageB.getByTestId("challenge-target-name")).toHaveText("防衛テスト丸");
+      const ogUrl = await pageB.locator('meta[property="og:url"]').getAttribute("content");
+      expect(ogUrl).toBe(`http://127.0.0.1:8788${challengePath}`);
       await assertU1Viewport(pageB);
       const ctaBox = await pageB.getByTestId("challenge-accept-cta").boundingBox();
       expect(ctaBox?.height ?? 0).toBeGreaterThanOrEqual(64);
@@ -110,9 +112,15 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
       await pageA.goto("/");
       await expect(pageA.getByTestId("unread-defense-badge")).toHaveText("1", { timeout: 8000 });
 
-      // Player A opens S7 /my-beya -> sees unread alert & defense log with replay link
+      // Player A opens S7 /my-beya -> wait for POST /api/me/beya mark-read 200, verify log & replay link
+      const markReadPromise = pageA.waitForResponse(
+        (res) => res.url().endsWith("/api/me/beya") && res.request().method() === "POST",
+      );
       await pageA.getByRole("link", { name: /マイ部屋/ }).click();
       await expect(pageA).toHaveURL(/\/my-beya$/);
+      const markReadRes = await markReadPromise;
+      expect(markReadRes.status()).toBe(200);
+
       await expect(pageA.getByTestId("beya-summary")).toContainText("新着の留守番防衛 1件");
       const defenseRow = pageA
         .getByTestId("defense-log-row")
@@ -134,7 +142,7 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
     }
   });
 
-  test("serves real 404 for unknown /c/[rikishiId] and valid PWA manifest, robots.txt, and sitemap.xml", async ({
+  test("serves real 404 for unknown /c/[rikishiId] and dynamic PWA manifest, robots.txt, and sitemap.xml", async ({
     request,
     page,
   }) => {
@@ -153,16 +161,27 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
     expect(manifestJson.display).toBe("standalone");
     expect(manifestJson.orientation).toBe("portrait");
 
-    const robotsRes = await request.get("/robots.txt");
-    expect(robotsRes.status()).toBe(200);
-    const robotsText = await robotsRes.text();
-    expect(robotsText).toContain("Disallow: /api/");
-    expect(robotsText).toContain("Disallow: /my-beya");
+    // Verify dynamic runtime origin resolution (not statically baked) and host-spoofing resistance
+    const robotsPlain = await (await request.get("/robots.txt")).text();
+    expect(robotsPlain).toContain("Disallow: /api/");
+    expect(robotsPlain).toContain("Disallow: /my-beya");
+    expect(robotsPlain).toContain("Sitemap: http://127.0.0.1:8788/sitemap.xml");
 
-    const sitemapRes = await request.get("/sitemap.xml");
-    expect(sitemapRes.status()).toBe(200);
-    const sitemapText = await sitemapRes.text();
-    expect(sitemapText).toContain("/banzuke");
-    expect(sitemapText).toContain("/draw");
+    const robotsHttps = await (
+      await request.get("/robots.txt", {
+        headers: { "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
+      })
+    ).text();
+    expect(robotsHttps).toContain("Sitemap: https://127.0.0.1:8788/sitemap.xml");
+    expect(robotsHttps).not.toContain("evil.example");
+
+    const sitemapHttps = await (
+      await request.get("/sitemap.xml", {
+        headers: { "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
+      })
+    ).text();
+    expect(sitemapHttps).toContain("<loc>https://127.0.0.1:8788/banzuke</loc>");
+    expect(sitemapHttps).toContain("<loc>https://127.0.0.1:8788/draw</loc>");
+    expect(sitemapHttps).not.toContain("evil.example");
   });
 });

@@ -113,3 +113,35 @@ export function buildXShareIntentUrl(options: {
   }
   return `https://x.com/intent/post?${params.toString()}`;
 }
+
+/**
+ * Validates OAuth redirect URLs returned by Better Auth social sign-in to prevent open redirects.
+ * Allows only `https://accounts.google.com/...` (no credentials) or same-origin `/api/auth/...`.
+ */
+export function isSafeGoogleOAuthRedirectUrl(rawUrl: string, currentOrigin?: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return false;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.username || parsed.password) {
+    return false;
+  }
+  if (parsed.protocol === "https:" && parsed.hostname.toLowerCase() === "accounts.google.com") {
+    return true;
+  }
+  const normalizedOrigin = currentOrigin ? normalizeHttpOrigin(currentOrigin) : null;
+  if (
+    normalizedOrigin &&
+    parsed.origin === normalizedOrigin &&
+    parsed.pathname.startsWith("/api/auth/")
+  ) {
+    return true;
+  }
+  return false;
+}
