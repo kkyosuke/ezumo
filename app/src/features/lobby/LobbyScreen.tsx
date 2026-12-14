@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { RikishiPreview } from "@/components/RikishiPreview";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
+import { useSumoBgm } from "@/lib/sumoBgm";
 import type { BanzukeSummaryDto, WeightClass } from "@/lib/types";
 import styles from "./LobbyScreen.module.css";
 
@@ -15,6 +16,7 @@ interface LobbyScreenProps {
 const CLASSES: readonly WeightClass[] = ["light", "mid", "heavy"];
 
 export function LobbyScreen({ summary, initialClass = "mid" }: LobbyScreenProps) {
+  useSumoBgm("lobby");
   const [selectedClass, setSelectedClass] = useState<WeightClass>(initialClass);
   const classBucket = summary.byClass[selectedClass];
   const yokozuna = classBucket.yokozuna;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { RikishiPreview } from "@/components/RikishiPreview";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
+import { useSumoBgm } from "@/lib/sumoBgm";
 import type { BanzukeSummaryDto, WeightClass } from "@/lib/types";
 import styles from "./BanzukeScreen.module.css";
 
@@ -24,6 +25,7 @@ function getRankTitle(index: number, isYokozuna: boolean, hasYokozunaAtTop: bool
 }
 
 export function BanzukeScreen({ summary, initialClass = "mid" }: BanzukeScreenProps) {
+  useSumoBgm("lobby");
   const [view, setView] = useState<"rankings" | "kinboshi">("rankings");
   const [selectedClass, setSelectedClass] = useState<WeightClass>(initialClass);
   const rankings = summary.byClass[selectedClass].rankings;
