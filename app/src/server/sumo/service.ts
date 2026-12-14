@@ -229,10 +229,11 @@ export async function getRikishiById(
   return rows[0] ? toRikishiDto(rows[0]) : null;
 }
 
-export async function getMatchById(
+export async function getMatchViewContext(
   db: AppDatabase,
   matchId: string,
-): Promise<MatchDetailDto | null> {
+  viewerUserId: string | null,
+): Promise<{ readonly match: MatchDetailDto; readonly canContinueStreak: boolean } | null> {
   const matchRows = await db.select().from(matches).where(eq(matches.id, matchId)).limit(1);
   const row = matchRows[0];
   if (!row) {
@@ -242,23 +243,45 @@ export async function getMatchById(
     db.select().from(rikishi).where(eq(rikishi.id, row.challengerId)).limit(1),
     db.select().from(rikishi).where(eq(rikishi.id, row.defenderId)).limit(1),
   ]);
-  if (!eastRows[0] || !westRows[0]) {
+  const eastRow = eastRows[0];
+  const westRow = westRows[0];
+  if (!eastRow || !westRow) {
     return null;
   }
+
+  const canContinueStreak = Boolean(
+    viewerUserId &&
+    row.winnerSide === "east" &&
+    row.challengerUserId === viewerUserId &&
+    eastRow.userId === viewerUserId &&
+    eastRow.currentStreak > 0,
+  );
+
   return {
-    id: row.id,
-    mode: row.mode as MatchMode,
-    weightClass: isWeightClass(row.weightClass) ? row.weightClass : "mid",
-    east: toRikishiDto(eastRows[0]),
-    west: toRikishiDto(westRows[0]),
-    winnerSide: row.winnerSide as MatchSide,
-    kimarite: row.kimarite as Kimarite,
-    durationMs: row.durationMs,
-    seed: row.seed,
-    isKinboshi: row.isKinboshi,
-    replay: parseReplayJson(row.replayJson),
-    createdAtMs: row.createdAt.getTime(),
+    match: {
+      id: row.id,
+      mode: row.mode as MatchMode,
+      weightClass: isWeightClass(row.weightClass) ? row.weightClass : "mid",
+      east: toRikishiDto(eastRow),
+      west: toRikishiDto(westRow),
+      winnerSide: row.winnerSide as MatchSide,
+      kimarite: row.kimarite as Kimarite,
+      durationMs: row.durationMs,
+      seed: row.seed,
+      isKinboshi: row.isKinboshi,
+      replay: parseReplayJson(row.replayJson),
+      createdAtMs: row.createdAt.getTime(),
+    },
+    canContinueStreak,
   };
+}
+
+export async function getMatchById(
+  db: AppDatabase,
+  matchId: string,
+): Promise<MatchDetailDto | null> {
+  const ctx = await getMatchViewContext(db, matchId, null);
+  return ctx ? ctx.match : null;
 }
 
 async function resolveDefender(options: {

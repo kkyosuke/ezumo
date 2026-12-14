@@ -1,0 +1,298 @@
+.root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hud {
+  padding: 8px 10px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-soft-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.versusRow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.sideEast,
+.sideWest {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sideWest {
+  justify-content: flex-end;
+}
+
+.sideTagEast,
+.sideTagWest {
+  padding: 1px 5px;
+  font-size: 0.75rem;
+  font-weight: 900;
+  color: var(--sumo-white);
+  flex-shrink: 0;
+}
+
+.sideTagEast {
+  background-color: var(--sumo-vermilion);
+}
+
+.sideTagWest {
+  background-color: var(--sumo-blue);
+}
+
+.fighterName {
+  font-size: 0.875rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clockPill {
+  padding: 2px 8px;
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+  font-size: 0.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.phaseRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.phaseChip {
+  padding: 2px 4px;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background-color: var(--sumo-bg);
+  color: var(--sumo-ink-muted);
+  border: 1px solid var(--sumo-border-soft);
+}
+
+.phaseChipActive {
+  background-color: var(--sumo-gold-soft);
+  color: var(--sumo-ink);
+  border-color: var(--sumo-border);
+}
+
+.phaseChipSudden {
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border-color: var(--sumo-ink);
+}
+
+.stageWrap {
+  flex: 1;
+  min-height: 150px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow-sm);
+  overflow: hidden;
+}
+
+.stageCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stageOverlayTop {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+}
+
+.stageBtn {
+  min-width: var(--sumo-touch-min);
+  min-height: var(--sumo-touch-min);
+  padding: 0 10px;
+  background-color: rgba(255, 253, 247, 0.94);
+  color: var(--sumo-ink);
+  border: var(--sumo-soft-border);
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.toastBar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 6px 10px;
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
+
+.liveControls {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cheerBtn {
+  min-height: 54px;
+  padding: 8px 10px;
+  background-color: var(--sumo-gold-soft);
+  color: var(--sumo-ink);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow-sm);
+  font-size: 0.9375rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.skipBtn {
+  min-height: 54px;
+  padding: 8px 10px;
+  background-color: var(--sumo-paper);
+  color: var(--sumo-ink);
+  border: var(--sumo-soft-border);
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.resultBanner {
+  padding: 8px 10px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.resultBannerKinboshi {
+  background-color: var(--sumo-gold-soft);
+  border-color: var(--sumo-vermilion);
+}
+
+.outcomeTitle {
+  margin: 0;
+  font-family: var(--sumo-font-display);
+  font-size: 1.125rem;
+  font-weight: 900;
+  color: var(--sumo-vermilion);
+}
+
+.outcomeTitleLose {
+  color: var(--sumo-ink);
+}
+
+.kimariteLine {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--sumo-ink);
+}
+
+.shareRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.shareBtn {
+  min-height: var(--sumo-touch-min);
+  padding: 4px 6px;
+  background-color: var(--sumo-paper);
+  color: var(--sumo-ink);
+  border: var(--sumo-soft-border);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.shareBtnX {
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+  border: var(--sumo-frame-border);
+}
+
+.shareBtn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.primaryCta {
+  min-height: var(--sumo-cta-height);
+  width: 100%;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow);
+  font-size: 1rem;
+  font-weight: 900;
+  cursor: pointer;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.primaryCta:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.primaryCtaSub {
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.subRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.subLink {
+  min-height: var(--sumo-touch-min);
+  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--sumo-paper);
+  color: var(--sumo-ink);
+  border: var(--sumo-soft-border);
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-align: center;
+}
