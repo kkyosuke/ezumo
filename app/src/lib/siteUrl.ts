@@ -78,6 +78,15 @@ export function buildChallengeUrl(rikishiId: string, origin?: string): string {
   return buildPublicUrl(`/c/${safeId}`, origin);
 }
 
+export function buildHomeOgImageUrl(origin?: string): string {
+  return buildPublicUrl("/og-home.png", origin);
+}
+
+export function buildRikishiOgImageUrl(rikishiId: string, origin?: string): string {
+  const safeId = encodeURIComponent(rikishiId.trim());
+  return buildPublicUrl(`/og/${safeId}`, origin);
+}
+
 /**
  * Computes X weighted text length (ASCII=1, non-ASCII/emoji=2; URL weight is counted separately
  * as 23 by X).

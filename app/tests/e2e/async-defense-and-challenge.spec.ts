@@ -95,6 +95,31 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
       await expect(pageB.getByTestId("challenge-target-name")).toHaveText("防衛テスト丸");
       const ogUrl = await pageB.locator('meta[property="og:url"]').getAttribute("content");
       expect(ogUrl).toBe(`http://127.0.0.1:8788${challengePath}`);
+      const rikishiId = challengePath.replace(/^\/c\//, "");
+      const expectedOgImage = `http://127.0.0.1:8788/og/${rikishiId}`;
+      await expect(pageB.locator('meta[property="og:image"]')).toHaveAttribute(
+        "content",
+        expectedOgImage,
+      );
+      await expect(pageB.locator('meta[name="twitter:card"]')).toHaveAttribute(
+        "content",
+        "summary_large_image",
+      );
+      const dynamicOgRes = await pageB.request.get(`/og/${rikishiId}`);
+      expect(dynamicOgRes.status()).toBe(200);
+      expect(dynamicOgRes.headers()["content-type"]).toContain("image/png");
+      expect(dynamicOgRes.headers()["cache-control"]).toContain("public");
+      expect(dynamicOgRes.headers()["cache-control"]).toContain("s-maxage=3600");
+      expect(dynamicOgRes.headers()["x-content-type-options"]).toBe("nosniff");
+      expect(dynamicOgRes.headers()["set-cookie"]).toBeUndefined();
+      const dynamicOgBytes = await dynamicOgRes.body();
+      expect(
+        dynamicOgBytes
+          .subarray(0, 8)
+          .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+      ).toBe(true);
+      expect(dynamicOgBytes.readUInt32BE(16)).toBe(1200);
+      expect(dynamicOgBytes.readUInt32BE(20)).toBe(630);
       await assertU1Viewport(pageB);
       const ctaBox = await pageB.getByTestId("challenge-accept-cta").boundingBox();
       expect(ctaBox?.height ?? 0).toBeGreaterThanOrEqual(64);
@@ -157,6 +182,14 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
     expect(missing?.status()).toBe(404);
     await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
 
+    const missingOg = await request.get("/og/nonexistent_rikishi_999");
+    expect(missingOg.status()).toBe(404);
+    expect(missingOg.headers()["cache-control"]).toContain("no-store");
+
+    const invalidOg = await request.get("/og/bad.id!");
+    expect(invalidOg.status()).toBe(400);
+    expect(invalidOg.headers()["cache-control"]).toContain("no-store");
+
     const manifestRes = await request.get("/manifest.webmanifest");
     expect(manifestRes.status()).toBe(200);
     const manifestJson = (await manifestRes.json()) as {
@@ -170,6 +203,7 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
 
     // Verify dynamic runtime origin resolution (not statically baked) and host-spoofing resistance
     const robotsPlain = await (await request.get("/robots.txt")).text();
+    expect(robotsPlain).toContain("Allow: /og/");
     expect(robotsPlain).toContain("Disallow: /api/");
     expect(robotsPlain).toContain("Disallow: /my-beya");
     expect(robotsPlain).toContain("Sitemap: http://127.0.0.1:8788/sitemap.xml");

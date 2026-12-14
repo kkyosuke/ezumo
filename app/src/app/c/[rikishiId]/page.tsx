@@ -4,7 +4,12 @@ import { notFound } from "next/navigation";
 import { SumoShell } from "@/components/SumoShell";
 import { ChallengeLanding } from "@/features/challenge/ChallengeLanding";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
-import { buildChallengeUrl, DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
+import { OG_HEIGHT, OG_WIDTH } from "@/lib/ogRaster";
+import {
+  buildChallengeUrl,
+  buildRikishiOgImageUrl,
+  DEFAULT_LOCAL_SITE_ORIGIN,
+} from "@/lib/siteUrl";
 import { createAppDatabase } from "@/server/db";
 import { getServerRuntimeEnv } from "@/server/env";
 import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
@@ -38,6 +43,7 @@ export async function generateMetadata({
   const title = `「${target.name}」に挑戦状！`;
   const description = `【${classLabel}】最大${target.bestStreak}連勝・勝率${target.winRate}%の手描き力士「${target.name}」に、指で描いた特攻イラストで1タップ勝負！`;
   const url = buildChallengeUrl(target.id, origin);
+  const ogImageUrl = buildRikishiOgImageUrl(target.id, origin);
 
   return {
     title,
@@ -48,11 +54,21 @@ export async function generateMetadata({
       url,
       type: "website",
       locale: "ja_JP",
+      siteName: "イラスト相撲",
+      images: [
+        {
+          url: ogImageUrl,
+          width: OG_WIDTH,
+          height: OG_HEIGHT,
+          alt: `手描き力士「${target.name}」の挑戦状カード`,
+        },
+      ],
     },
     twitter: {
-      card: "summary",
+      card: "summary_large_image",
       title: `${title} | イラスト相撲`,
       description,
+      images: [ogImageUrl],
     },
   };
 }

@@ -15,6 +15,25 @@ test.describe("platform core on local workerd preview + D1", () => {
 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: /力士を描いて勝ち抜き場所へ/ })).toBeVisible();
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      "http://127.0.0.1:8788/og-home.png",
+    );
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+      "content",
+      "summary_large_image",
+    );
+    const ogHomeRes = await page.request.get("/og-home.png");
+    expect(ogHomeRes.status()).toBe(200);
+    expect(ogHomeRes.headers()["content-type"]).toContain("image/png");
+    const ogHomeBytes = await ogHomeRes.body();
+    expect(
+      ogHomeBytes
+        .subarray(0, 8)
+        .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    ).toBe(true);
+    expect(ogHomeBytes.readUInt32BE(16)).toBe(1200);
+    expect(ogHomeBytes.readUInt32BE(20)).toBe(630);
 
     const layoutCheck = await page.evaluate(() => {
       const noHorizontalOverflow =

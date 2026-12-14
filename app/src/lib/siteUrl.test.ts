@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildChallengeUrl,
+  buildHomeOgImageUrl,
   buildPublicUrl,
+  buildRikishiOgImageUrl,
   buildXShareIntentUrl,
   computeXWeightedLength,
   isSafeGoogleOAuthRedirectUrl,
@@ -41,6 +43,12 @@ describe("siteUrl", () => {
     );
     expect(buildChallengeUrl("rikishi_123", "https://paper-sumo.kyosuke.dev")).toBe(
       "https://paper-sumo.kyosuke.dev/c/rikishi_123",
+    );
+    expect(buildHomeOgImageUrl("https://paper-sumo.kyosuke.dev")).toBe(
+      "https://paper-sumo.kyosuke.dev/og-home.png",
+    );
+    expect(buildRikishiOgImageUrl("rikishi_123", "https://paper-sumo.kyosuke.dev")).toBe(
+      "https://paper-sumo.kyosuke.dev/og/rikishi_123",
     );
 
     const intent = buildXShareIntentUrl({
