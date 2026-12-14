@@ -177,4 +177,89 @@ describe("Pulumi program mock execution", () => {
       rmSync(appDir, { recursive: true, force: true });
     }
   });
+
+  test("prd stack rejects missing explicit secrets and provisions production domain cleanly when configured", async () => {
+    const appDir = createFakeAppFixture();
+    try {
+      pulumi.runtime.setAllConfig({
+        "paper-sumo-infra:environment": "prd",
+        "paper-sumo-infra:deployWorker": "false",
+        "paper-sumo-infra:workerName": "paper-sumo-prd",
+        "paper-sumo-infra:customDomain": "paper-sumo.kyosuke.dev",
+        "paper-sumo-infra:zoneName": "kyosuke.dev",
+        "paper-sumo-infra:siteUrl": "https://paper-sumo.kyosuke.dev",
+        "paper-sumo-infra:d1DatabaseName": "paper-sumo-prd",
+        "paper-sumo-infra:accountId": "acct-123",
+        "paper-sumo-infra:zoneId": "zone-456",
+      });
+      pulumi.runtime.setMocks(
+        {
+          newResource(args) {
+            return { id: `${args.name}-id`, state: args.inputs };
+          },
+          call(args) {
+            return args.inputs;
+          },
+        },
+        "paper-sumo-infra",
+        "prd",
+        false,
+      );
+
+      expect(() => createPaperSumoInfra({ appDir })).toThrow(/gameActionSecret/i);
+
+      const recorded: RecordedResource[] = [];
+      pulumi.runtime.setAllConfig({
+        "paper-sumo-infra:environment": "prd",
+        "paper-sumo-infra:deployWorker": "true",
+        "paper-sumo-infra:workerName": "paper-sumo-prd",
+        "paper-sumo-infra:customDomain": "paper-sumo.kyosuke.dev",
+        "paper-sumo-infra:zoneName": "kyosuke.dev",
+        "paper-sumo-infra:siteUrl": "https://paper-sumo.kyosuke.dev",
+        "paper-sumo-infra:d1DatabaseName": "paper-sumo-prd",
+        "paper-sumo-infra:accountId": "acct-123",
+        "paper-sumo-infra:zoneId": "zone-456",
+        "paper-sumo-infra:gameActionSecret": "p".repeat(40),
+        "paper-sumo-infra:betterAuthSecret": "q".repeat(40),
+      });
+      pulumi.runtime.setMocks(
+        {
+          newResource(args) {
+            recorded.push({
+              type: args.type,
+              name: args.name,
+              inputs: args.inputs as Record<string, unknown>,
+            });
+            return { id: `${args.name}-id`, state: args.inputs };
+          },
+          call(args) {
+            return args.inputs;
+          },
+        },
+        "paper-sumo-infra",
+        "prd",
+        false,
+      );
+
+      const outputs = createPaperSumoInfra({ appDir });
+      const [workerNameOut, domainIdOut] = await Promise.all([
+        new Promise<string>((resolveOut) => outputs.workerResourceName.apply((v) => resolveOut(v))),
+        new Promise<string>((resolveOut) =>
+          outputs.customDomainResource!.id.apply((v) => resolveOut(v)),
+        ),
+      ]);
+      expect(workerNameOut).toBe("paper-sumo-prd");
+      expect(domainIdOut).toContain("paper-sumo-prd-domain");
+      expect(
+        recorded.filter((r) => r.type === "random:index/randomBytes:RandomBytes"),
+      ).toHaveLength(0);
+      const domain = recorded.find(
+        (r) => r.type === "cloudflare:index/workersCustomDomain:WorkersCustomDomain",
+      );
+      expect(domain?.inputs.hostname).toBe("paper-sumo.kyosuke.dev");
+      expect(domain?.inputs.enabled).toBe(true);
+    } finally {
+      rmSync(appDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -1,0 +1,84 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { SumoShell } from "@/components/SumoShell";
+import { ChallengeLanding } from "@/features/challenge/ChallengeLanding";
+import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
+import { buildChallengeUrl, DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
+import { createAppDatabase } from "@/server/db";
+import { getServerRuntimeEnv } from "@/server/env";
+import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
+import { getRikishiById } from "@/server/sumo/service";
+
+export const dynamic = "force-dynamic";
+
+const SAFE_RIKISHI_ID = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export async function generateMetadata({
+  params,
+}: {
+  readonly params: Promise<{ readonly rikishiId: string }>;
+}): Promise<Metadata> {
+  const { rikishiId } = await params;
+  if (!SAFE_RIKISHI_ID.test(rikishiId)) {
+    return { title: "力士が見つかりません" };
+  }
+  const env = await getServerRuntimeEnv();
+  if (!env.db) {
+    return { title: "挑戦状" };
+  }
+  const target = await getRikishiById(createAppDatabase(env.db), rikishiId);
+  if (!target) {
+    return { title: "力士が見つかりません" };
+  }
+
+  const classLabel = WEIGHT_CLASS_META[target.weightClass].label;
+  const title = `「${target.name}」に挑戦状！`;
+  const description = `【${classLabel}】最大${target.bestStreak}連勝・勝率${target.winRate}%の手描き力士「${target.name}」に、指で描いた特攻イラストで1タップ勝負！`;
+  const url = buildChallengeUrl(target.id);
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title: `${title} | イラスト相撲`,
+      description,
+      url,
+      type: "website",
+      locale: "ja_JP",
+    },
+    twitter: {
+      card: "summary",
+      title: `${title} | イラスト相撲`,
+      description,
+    },
+  };
+}
+
+export default async function ChallengePage({
+  params,
+}: {
+  readonly params: Promise<{ readonly rikishiId: string }>;
+}) {
+  const { rikishiId } = await params;
+  if (!SAFE_RIKISHI_ID.test(rikishiId)) {
+    notFound();
+  }
+  const env = await getServerRuntimeEnv();
+  if (!env.db) {
+    notFound();
+  }
+  const target = await getRikishiById(createAppDatabase(env.db), rikishiId);
+  if (!target) {
+    notFound();
+  }
+
+  const headerStore = await headers();
+  const origin = resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
+
+  return (
+    <SumoShell>
+      <ChallengeLanding rikishi={target} siteOrigin={origin} />
+    </SumoShell>
+  );
+}

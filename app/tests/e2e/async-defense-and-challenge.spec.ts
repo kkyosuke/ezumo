@@ -1,0 +1,168 @@
+import { expect, type Page, test } from "@playwright/test";
+
+async function assertU1Viewport(page: Page) {
+  const metrics = await page.evaluate(() => {
+    const noHorizontalOverflow =
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+    const noVerticalOverflow =
+      document.documentElement.scrollHeight <= document.documentElement.clientHeight;
+    let minFontPx = Infinity;
+    for (const el of document.querySelectorAll("h1, h2, h3, p, span, a, button, output, div")) {
+      if (!el.textContent?.trim()) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const size = Number.parseFloat(getComputedStyle(el).fontSize);
+      if (Number.isFinite(size) && size < minFontPx) {
+        minFontPx = size;
+      }
+    }
+    let minTouchPx = Infinity;
+    for (const el of document.querySelectorAll("a, button")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        minTouchPx = Math.min(minTouchPx, rect.width, rect.height);
+      }
+    }
+    return { noHorizontalOverflow, noVerticalOverflow, minFontPx, minTouchPx };
+  });
+
+  expect(metrics.noHorizontalOverflow).toBe(true);
+  expect(metrics.noVerticalOverflow).toBe(true);
+  expect(metrics.minFontPx).toBeGreaterThanOrEqual(12);
+  expect(metrics.minTouchPx).toBeGreaterThanOrEqual(44);
+}
+
+async function drawSimpleRikishi(page: Page, shikona: string, author: string) {
+  const canvas = page.getByTestId("draw-canvas");
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    const y = box.y + box.height * 0.82;
+    await page.mouse.move(box.x + box.width * 0.15, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) {
+      await page.mouse.move(box.x + box.width * (0.15 + (0.7 * i) / 8), y);
+    }
+    await page.mouse.up();
+  }
+  await page.getByTestId("draw-complete-btn").click();
+  await page.getByRole("textbox", { name: /しこ名/ }).fill(shikona);
+  await page.getByRole("textbox", { name: /親方名/ }).fill(author);
+  await page.getByTestId("start-battle-btn").click();
+}
+
+test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challenge, and PWA/SEO", () => {
+  test("delivers cross-user offline defense notification, replay link, unread clear, and strict session isolation", async ({
+    browser,
+  }) => {
+    const ctxA = await browser.newContext({ viewport: { width: 360, height: 667 } });
+    const ctxB = await browser.newContext({ viewport: { width: 360, height: 667 } });
+
+    try {
+      const pageA = await ctxA.newPage();
+      const pageB = await ctxB.newPage();
+
+      // 1. Player A registers Rikishi A ("防衛テスト丸") and extracts its /c/<id> challenge link
+      await pageA.goto("/draw?mode=streak");
+      await drawSimpleRikishi(pageA, "防衛テスト丸", "親方A");
+      await expect(pageA).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+      await pageA.getByTestId("skip-battle-btn").click();
+
+      const intentUrl =
+        (await pageA.getByTestId("share-x-btn").getAttribute("data-share-url")) ?? "";
+      const challengeUrl = new URL(intentUrl).searchParams.get("url") ?? "";
+      expect(challengeUrl).toMatch(/\/c\/rk_/);
+      const challengePath = new URL(challengeUrl).pathname;
+
+      // Player A visits S7 /my-beya and confirms their rikishi appears cleanly with 0 unread defenses
+      const beyaRes = await pageA.goto("/my-beya");
+      expect(beyaRes?.status()).toBe(200);
+      expect(beyaRes?.headers()["cache-control"]).toContain("no-store");
+      expect(beyaRes?.headers().vary?.toLowerCase()).toContain("cookie");
+      await assertU1Viewport(pageA);
+      await pageA.getByRole("tab", { name: /自分の力士/ }).click();
+      await expect(
+        pageA.getByTestId("my-rikishi-row").filter({ hasText: "防衛テスト丸" }),
+      ).toBeVisible();
+
+      // 2. Player B (fresh unauthenticated context) opens S8 /c/<rikishiAId>
+      const s8Res = await pageB.goto(challengePath);
+      expect(s8Res?.status()).toBe(200);
+      await expect(pageB).toHaveTitle(/防衛テスト丸/);
+      await expect(pageB.getByTestId("challenge-target-name")).toHaveText("防衛テスト丸");
+      await assertU1Viewport(pageB);
+      const ctaBox = await pageB.getByTestId("challenge-accept-cta").boundingBox();
+      expect(ctaBox?.height ?? 0).toBeGreaterThanOrEqual(64);
+      // Visiting S8 as guest must NOT mint cookies
+      expect(await ctxB.cookies()).toHaveLength(0);
+
+      // Player B 1-taps into S3 challenge mode and battles Player A's Rikishi
+      await pageB.getByTestId("challenge-accept-cta").click();
+      await expect(pageB).toHaveURL(new RegExp(`/draw\\?mode=challenge&target=rk_`));
+      await expect(pageB.getByTestId("draw-mode-caption")).toContainText("防衛テスト丸");
+
+      await drawSimpleRikishi(pageB, "特攻チャレンジャー", "親方B");
+      await expect(pageB).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+      await expect(pageB.getByTestId("battle-west-name")).toHaveText("防衛テスト丸");
+      const defenseMatchPath = new URL(pageB.url()).pathname;
+
+      // 3. Player A returns to "/" -> unread defense badge shows "1"!
+      await pageA.goto("/");
+      await expect(pageA.getByTestId("unread-defense-badge")).toHaveText("1", { timeout: 8000 });
+
+      // Player A opens S7 /my-beya -> sees unread alert & defense log with replay link
+      await pageA.getByRole("link", { name: /マイ部屋/ }).click();
+      await expect(pageA).toHaveURL(/\/my-beya$/);
+      await expect(pageA.getByTestId("beya-summary")).toContainText("新着の留守番防衛 1件");
+      const defenseRow = pageA
+        .getByTestId("defense-log-row")
+        .filter({ hasText: "特攻チャレンジャー" });
+      await expect(defenseRow).toBeVisible();
+
+      // Clicking replay opens the exact defense match!
+      await defenseRow.getByRole("link", { name: /リプレイ/ }).click();
+      await expect(pageA).toHaveURL(new RegExp(`${defenseMatchPath}$`));
+      await expect(pageA.getByTestId("battle-stage-canvas")).toBeVisible();
+
+      // Returning to /my-beya confirms unread count has been cleared to 0
+      await pageA.goto("/my-beya");
+      await expect(pageA.getByTestId("beya-summary")).toContainText("留守番防衛の戦績");
+      await expect(pageA.getByTestId("unread-defense-badge")).toHaveCount(0);
+    } finally {
+      await ctxA.close();
+      await ctxB.close();
+    }
+  });
+
+  test("serves real 404 for unknown /c/[rikishiId] and valid PWA manifest, robots.txt, and sitemap.xml", async ({
+    request,
+    page,
+  }) => {
+    const missing = await page.goto("/c/nonexistent_rikishi_999");
+    expect(missing?.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
+
+    const manifestRes = await request.get("/manifest.webmanifest");
+    expect(manifestRes.status()).toBe(200);
+    const manifestJson = (await manifestRes.json()) as {
+      name: string;
+      display: string;
+      orientation: string;
+    };
+    expect(manifestJson.name).toContain("イラスト相撲");
+    expect(manifestJson.display).toBe("standalone");
+    expect(manifestJson.orientation).toBe("portrait");
+
+    const robotsRes = await request.get("/robots.txt");
+    expect(robotsRes.status()).toBe(200);
+    const robotsText = await robotsRes.text();
+    expect(robotsText).toContain("Disallow: /api/");
+    expect(robotsText).toContain("Disallow: /my-beya");
+
+    const sitemapRes = await request.get("/sitemap.xml");
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapText = await sitemapRes.text();
+    expect(sitemapText).toContain("/banzuke");
+    expect(sitemapText).toContain("/draw");
+  });
+});

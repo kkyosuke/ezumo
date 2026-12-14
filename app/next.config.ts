@@ -39,6 +39,10 @@ const nextConfig: NextConfig = {
             key: "Cache-Control",
             value: "private, no-store, max-age=0",
           },
+          {
+            key: "Vary",
+            value: "Cookie",
+          },
         ],
       },
       {
@@ -47,6 +51,10 @@ const nextConfig: NextConfig = {
           {
             key: "Cache-Control",
             value: "private, no-store, max-age=0",
+          },
+          {
+            key: "Vary",
+            value: "Cookie",
           },
         ],
       },
