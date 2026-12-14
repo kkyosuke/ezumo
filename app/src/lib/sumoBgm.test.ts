@@ -153,18 +153,24 @@ describe("sumoBgm (zero-dep Japanese pentatonic Web Audio sequencer)", () => {
     }
   });
 
-  test("waits for first user gesture before creating AudioContext and suspends on document.hidden", async () => {
-    const winListeners = new Map<string, Set<() => void>>();
+  test("schedules notes immediately on gesture unlock, disconnects nodes on ended, respects reduced-motion, skips audio-toggle tap, and suspends on silent screens or hidden tab", async () => {
+    const winListeners = new Map<string, Set<(ev?: unknown) => void>>();
     const docListeners = new Map<string, Set<() => void>>();
     let hidden = false;
+    let reducedMotion = true;
     let ctxCreatedCount = 0;
     let suspendCalls = 0;
     let resumeCalls = 0;
     let closeCalls = 0;
+    let masterGainInitial = 0;
+    let oscillatorsCreated = 0;
+    let disconnectCount = 0;
+    const endedCallbacks: (() => void)[] = [];
+    const scheduledStartTimes: number[] = [];
 
     class MockAudioContext {
       state: AudioContextState = "suspended";
-      currentTime = 0;
+      currentTime = 1.0;
       sampleRate = 44100;
       destination = {} as AudioDestinationNode;
 
@@ -173,18 +179,27 @@ describe("sumoBgm (zero-dep Japanese pentatonic Web Audio sequencer)", () => {
       }
 
       createGain() {
+        let isFirstSet = true;
         return {
           gain: {
-            setValueAtTime: () => {},
+            setValueAtTime: (val: number) => {
+              if (isFirstSet && masterGainInitial === 0 && val > 0.1) {
+                masterGainInitial = val;
+              }
+              isFirstSet = false;
+            },
             linearRampToValueAtTime: () => {},
             exponentialRampToValueAtTime: () => {},
           },
           connect: () => {},
-          disconnect: () => {},
+          disconnect: () => {
+            disconnectCount += 1;
+          },
         };
       }
 
       createOscillator() {
+        oscillatorsCreated += 1;
         return {
           type: "sine",
           frequency: {
@@ -192,9 +207,15 @@ describe("sumoBgm (zero-dep Japanese pentatonic Web Audio sequencer)", () => {
             exponentialRampToValueAtTime: () => {},
           },
           connect: () => {},
-          disconnect: () => {},
-          addEventListener: () => {},
-          start: () => {},
+          disconnect: () => {
+            disconnectCount += 1;
+          },
+          addEventListener: (ev: string, cb: () => void) => {
+            if (ev === "ended") endedCallbacks.push(cb);
+          },
+          start: (t: number) => {
+            scheduledStartTimes.push(t);
+          },
           stop: () => {},
         };
       }
@@ -208,7 +229,9 @@ describe("sumoBgm (zero-dep Japanese pentatonic Web Audio sequencer)", () => {
           },
           Q: { setValueAtTime: () => {} },
           connect: () => {},
-          disconnect: () => {},
+          disconnect: () => {
+            disconnectCount += 1;
+          },
         };
       }
 
@@ -221,9 +244,15 @@ describe("sumoBgm (zero-dep Japanese pentatonic Web Audio sequencer)", () => {
         return {
           buffer: null,
           connect: () => {},
-          disconnect: () => {},
-          addEventListener: () => {},
-          start: () => {},
+          disconnect: () => {
+            disconnectCount += 1;
+          },
+          addEventListener: (ev: string, cb: () => void) => {
+            if (ev === "ended") endedCallbacks.push(cb);
+          },
+          start: (t: number) => {
+            scheduledStartTimes.push(t);
+          },
           stop: () => {},
         };
       }
@@ -248,11 +277,12 @@ describe("sumoBgm (zero-dep Japanese pentatonic Web Audio sequencer)", () => {
     const prevDocument = (globalThis as { document?: unknown }).document;
     (globalThis as { window?: unknown }).window = {
       AudioContext: MockAudioContext,
-      addEventListener: (ev: string, fn: () => void) => {
+      matchMedia: () => ({ matches: reducedMotion }),
+      addEventListener: (ev: string, fn: (ev?: unknown) => void) => {
         if (!winListeners.has(ev)) winListeners.set(ev, new Set());
         winListeners.get(ev)!.add(fn);
       },
-      removeEventListener: (ev: string, fn: () => void) => {
+      removeEventListener: (ev: string, fn: (ev?: unknown) => void) => {
         winListeners.get(ev)?.delete(fn);
       },
     };
@@ -270,29 +300,50 @@ describe("sumoBgm (zero-dep Japanese pentatonic Web Audio sequencer)", () => {
     };
 
     const ctrl = createSumoBgmController();
+    const silentCtrl = createSumoBgmController();
     try {
-      // Enabling before any user gesture must NOT eagerly construct AudioContext
-      ctrl.setState({ trackId: "lobby", enabled: true });
+      // 1. Enabling before any user gesture must NOT eagerly construct AudioContext
+      ctrl.setState({ trackId: "battle_2", enabled: true });
       expect(ctxCreatedCount).toBe(0);
       expect(winListeners.get("pointerdown")?.size).toBe(1);
 
-      // First user gesture unlocks and starts AudioContext
+      // 2. First tap on a mute/audio toggle button must be ignored by capture gesture unlock
       for (const fn of Array.from(winListeners.get("pointerdown") ?? [])) {
-        fn();
+        fn({
+          target: {
+            closest: (sel: string) => (sel.includes("data-sumo-audio-toggle") ? {} : null),
+          },
+        });
+      }
+      await Promise.resolve();
+      expect(ctxCreatedCount).toBe(0);
+
+      // 3. Genuine gameplay gesture unlocks AudioContext, applies reduced-motion gain (0.34), and runs scheduler immediately
+      for (const fn of Array.from(winListeners.get("pointerdown") ?? [])) {
+        fn({ target: { closest: () => null } });
       }
       await Promise.resolve();
       expect(ctxCreatedCount).toBe(1);
       expect(resumeCalls).toBe(1);
+      expect(masterGainInitial).toBeCloseTo(0.34, 4);
+      expect(oscillatorsCreated).toBeGreaterThan(0);
+      expect(scheduledStartTimes.every((t) => t >= 1.0)).toBe(true);
       expect(winListeners.get("pointerdown")?.size).toBe(0);
 
-      // Switching tab to background suspends AudioContext
+      // 4. Firing ended callbacks disconnects all created audio nodes
+      expect(endedCallbacks.length).toBeGreaterThan(0);
+      for (const cb of endedCallbacks) {
+        cb();
+      }
+      expect(disconnectCount).toBeGreaterThanOrEqual(endedCallbacks.length * 2);
+
+      // 5. Switching tab to background suspends AudioContext; returning resumes cleanly
       hidden = true;
       for (const fn of Array.from(docListeners.get("visibilitychange") ?? [])) {
         fn();
       }
       expect(suspendCalls).toBe(1);
 
-      // Returning to foreground resumes AudioContext automatically
       hidden = false;
       for (const fn of Array.from(docListeners.get("visibilitychange") ?? [])) {
         fn();
@@ -300,12 +351,23 @@ describe("sumoBgm (zero-dep Japanese pentatonic Web Audio sequencer)", () => {
       await Promise.resolve();
       expect(resumeCalls).toBe(2);
 
-      // Dispose closes AudioContext cleanly and detaches all listeners
+      // 6. Calling unlockFromUserGesture() on a silent screen unlocks then immediately suspends (no leaked running context)
+      reducedMotion = false;
+      const beforeSilentResume = resumeCalls;
+      const beforeSilentSuspend = suspendCalls;
+      silentCtrl.unlockFromUserGesture();
+      await Promise.resolve();
+      expect(resumeCalls).toBe(beforeSilentResume + 1);
+      expect(suspendCalls).toBe(beforeSilentSuspend + 1);
+
+      // 7. Dispose closes AudioContext cleanly and detaches all listeners
       ctrl.dispose();
-      expect(closeCalls).toBe(1);
+      silentCtrl.dispose();
+      expect(closeCalls).toBe(2);
       expect(docListeners.get("visibilitychange")?.size).toBe(0);
     } finally {
       ctrl.dispose();
+      silentCtrl.dispose();
       if (prevWindow === undefined) {
         delete (globalThis as { window?: unknown }).window;
       } else {

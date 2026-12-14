@@ -233,6 +233,17 @@ function schedulePluck(
   osc.stop(start + duration + 0.015);
 }
 
+function isAudioToggleTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== "object") {
+    return false;
+  }
+  const maybeEl = target as { closest?: (selector: string) => unknown };
+  return (
+    typeof maybeEl.closest === "function" &&
+    maybeEl.closest('[data-sumo-audio-toggle="true"]') !== null
+  );
+}
+
 export function createSumoBgmController(): SumoBgmController {
   let ctx: AudioContext | null = null;
   let masterGain: GainNode | null = null;
@@ -420,8 +431,9 @@ export function createSumoBgmController(): SumoBgmController {
       return;
     }
     const stepDur = 60 / spec.bpm / 4;
-    if (nextStepTime < ctx.currentTime - 0.25) {
-      nextStepTime = ctx.currentTime + 0.04;
+    // Never schedule notes in the past after tab stalls or heavy Canvas/GIF work
+    if (nextStepTime < ctx.currentTime) {
+      nextStepTime = ctx.currentTime + 0.02;
     }
     try {
       while (nextStepTime < ctx.currentTime + SCHEDULE_AHEAD_SEC) {
@@ -503,8 +515,11 @@ export function createSumoBgmController(): SumoBgmController {
       }
       detachGestureUnlock();
       if (schedulerId === null) {
-        nextStepTime = ctx.currentTime + 0.04;
+        if (nextStepTime < ctx.currentTime) {
+          nextStepTime = ctx.currentTime + 0.04;
+        }
         schedulerId = setInterval(schedulerTick, SCHEDULER_INTERVAL_MS);
+        schedulerTick();
       }
     };
 
@@ -535,7 +550,11 @@ export function createSumoBgmController(): SumoBgmController {
     }
   };
 
-  function handleUserGesture() {
+  function handleUserGesture(event?: Event) {
+    // Do not auto-start BGM when the user's very first tap is on a mute/audio toggle button
+    if (event && isAudioToggleTarget(event.target)) {
+      return;
+    }
     if (!enabled || !trackId || isDocumentHidden()) {
       detachGestureUnlock();
       return;
@@ -568,7 +587,11 @@ export function createSumoBgmController(): SumoBgmController {
     if (trackChanged) {
       stepIndex = 0;
       if (ctx) {
-        nextStepTime = ctx.currentTime + 0.04;
+        // Start new track immediately after any already-scheduled lookahead notes to avoid cross-key clash
+        nextStepTime = Math.min(
+          ctx.currentTime + SCHEDULE_AHEAD_SEC,
+          Math.max(nextStepTime, ctx.currentTime + 0.04),
+        );
       }
     }
     if (enabled) {
@@ -600,11 +623,30 @@ export function createSumoBgmController(): SumoBgmController {
         return;
       }
       const audioCtx = ensureAudioGraph();
-      if (audioCtx && audioCtx.state === "suspended") {
-        void audioCtx.resume().catch(() => undefined);
+      if (!audioCtx) {
+        return;
       }
+      attachVisibilityListener();
       if (enabled && trackId) {
         startPlayback(true);
+        return;
+      }
+      // On silent screens, unlock the context cleanly then suspend immediately so it never idles running
+      if (audioCtx.state === "suspended") {
+        void audioCtx
+          .resume()
+          .then(() => {
+            if (!enabled || !trackId || isDocumentHidden()) {
+              if (audioCtx.state === "running") {
+                void audioCtx.suspend().catch(() => undefined);
+              }
+            } else {
+              startPlayback(true);
+            }
+          })
+          .catch(() => undefined);
+      } else if (audioCtx.state === "running") {
+        void audioCtx.suspend().catch(() => undefined);
       }
     },
     stop() {

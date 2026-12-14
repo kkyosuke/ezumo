@@ -136,6 +136,7 @@ export function SumoShellControls() {
         onClick={toggleAllAudio}
         aria-pressed={anyAudioEnabled}
         aria-label={anyAudioEnabled ? "BGMと効果音をオフにする" : "BGMと効果音をオンにする"}
+        data-sumo-audio-toggle="true"
         data-testid="header-audio-btn"
       >
         {anyAudioEnabled ? "音ON" : "音OFF"}
@@ -158,6 +159,7 @@ export function SumoShellControls() {
               className={`${styles.audioToggleBtn} ${bgmEnabled ? styles.audioToggleBtnOn : ""}`}
               onClick={toggleBgm}
               aria-pressed={bgmEnabled}
+              data-sumo-audio-toggle="true"
               data-testid="bgm-toggle-btn"
             >
               和風BGM：{bgmEnabled ? "ON" : "OFF"}
@@ -167,6 +169,7 @@ export function SumoShellControls() {
               className={`${styles.audioToggleBtn} ${soundEnabled ? styles.audioToggleBtnOn : ""}`}
               onClick={toggleSfx}
               aria-pressed={soundEnabled}
+              data-sumo-audio-toggle="true"
               data-testid="sfx-toggle-btn"
             >
               効果音：{soundEnabled ? "ON" : "OFF"}
