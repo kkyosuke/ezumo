@@ -268,6 +268,11 @@ if (stackConfig.enableAccessProtection && stackConfig.customDomain) {
       ],
     },
     {
+      // Create the replacement Access app for the new domain BEFORE WorkersCustomDomain switches
+      // and delete the old Access app only AFTER the old custom domain is removed, so neither
+      // hostname is ever exposed without Access (even on mid-deploy failures).
+      replaceOnChanges: ["domain"],
+      deleteBeforeReplace: false,
       dependsOn: [
         accessPolicy,
         ...(accessOrganization ? [accessOrganization] : []),

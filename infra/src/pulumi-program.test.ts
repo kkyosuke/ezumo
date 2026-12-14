@@ -26,6 +26,7 @@ interface RecordedResourceOpts {
   readonly protect: boolean;
   readonly deleteBeforeReplace?: boolean;
   readonly retainOnDelete?: boolean;
+  readonly replaceOnChanges?: readonly string[];
   readonly dependsOnCount?: number;
   readonly additionalSecretOutputs?: readonly string[];
 }
@@ -114,6 +115,9 @@ pulumi.runtime.runInPulumiStack(() => {
         : {}),
       ...(args.opts && typeof args.opts.retainOnDelete === "boolean"
         ? { retainOnDelete: args.opts.retainOnDelete }
+        : {}),
+      ...(args.opts && Array.isArray(args.opts.replaceOnChanges)
+        ? { replaceOnChanges: args.opts.replaceOnChanges }
         : {}),
       ...(args.opts && Array.isArray(args.opts.additionalSecretOutputs)
         ? { additionalSecretOutputs: args.opts.additionalSecretOutputs }
@@ -487,6 +491,16 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
         devDeploy.optsByType["cloudflare:index/zeroTrustAccessPolicy:ZeroTrustAccessPolicy"]
           ?.additionalSecretOutputs,
       ).toContain("includes");
+      expect(
+        devDeploy.optsByType[
+          "cloudflare:index/zeroTrustAccessApplication:ZeroTrustAccessApplication"
+        ]?.replaceOnChanges,
+      ).toEqual(["domain"]);
+      expect(
+        devDeploy.optsByType[
+          "cloudflare:index/zeroTrustAccessApplication:ZeroTrustAccessApplication"
+        ]?.deleteBeforeReplace,
+      ).toBe(false);
       expect(
         devDeploy.optsByType["cloudflare:index/workerVersion:WorkerVersion"]?.deleteBeforeReplace,
       ).toBe(false);

@@ -1,6 +1,6 @@
 # インフラ構成と Pulumi 運用（paper-sumo）
 
-状態: 実装・本番適用済み（ローカル契約テスト・ワークフロー実行テスト・Node.js Pulumi モック検証、および実 Cloudflare `dev`/`prd` 適用済み）
+状態: 実装済み（ローカル契約テスト・ワークフロー実行テスト・Node.js Pulumi モック検証、および旧ドメインでの実 Cloudflare `dev`/`prd` 初回適用済み / 新ドメイン `dev.ezumo.kyosuke.dev`・`ezumo.kyosuke.dev` への切替 `pulumi up` はマージ後反映）
 更新日: 2026-12-14
 
 ## 管理範囲と境界
@@ -67,4 +67,4 @@
 
 - `prd` の `cloudflare.Worker` と `cloudflare.D1Database` に `protect: true` を設定し誤削除を防止。
 - `cloudflare.WorkerVersion` は `deleteBeforeReplace: false`・`retainOnDelete: true`・`additionalSecretOutputs: ["bindings"]` とし、無停止切替・即時ロールバック・秘密値保護を両立。
-- `cloudflare.WorkersCustomDomain` は `deleteBeforeReplace: true` とし、`dev` では `ZeroTrustAccessApplication` に依存させて Access 確立前の露出を防止。
+- `cloudflare.ZeroTrustAccessApplication` は `replaceOnChanges: ["domain"]`・`deleteBeforeReplace: false`、`cloudflare.WorkersCustomDomain` は `deleteBeforeReplace: true` とし、`dev` では `WorkersCustomDomain` を `ZeroTrustAccessApplication` に依存させることで、ドメイン切替中や途中失敗時も含め Access 確立前の露出を防止。

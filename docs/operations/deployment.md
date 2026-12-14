@@ -1,6 +1,6 @@
 # デプロイとローカル検証手順（paper-sumo）
 
-状態: 実装・本番公開済み（ローカル検証・Playwright E2E・Stryker・Node.js Pulumi モック検証、および実 Cloudflare `dev`/`prd` への `pulumi up`・リモート D1 マイグレーション適用済み / 実 Cloudflare Access 対話ログイン・実 Google OAuth 連携・`pinned_version_id` ロールバックは未検証）
+状態: 実装済み（ローカル検証・Playwright E2E・Stryker・Node.js Pulumi モック検証、および旧ドメインでの実 Cloudflare `dev`/`prd` 初回 `pulumi up`・リモート D1 マイグレーション適用済み / 新ドメイン切替 `pulumi up`・実 Cloudflare Access 対話ログイン・実 Google OAuth 連携・`pinned_version_id` ロールバックは未検証）
 更新日: 2026-12-14
 
 ## 前提ツール
@@ -136,6 +136,7 @@
 
 ## 未検証事項
 
+- 新ドメイン（`dev.ezumo.kyosuke.dev` / `ezumo.kyosuke.dev`）への切替 `pulumi up` および切替後の疎通確認（旧ドメインでの初回 `dev`/`prd` `pulumi up`・リモート D1 マイグレーションは適用済み）
 - 実 Cloudflare Access 配下での `dev.ezumo.kyosuke.dev` 対話ログイン疎通
 - 実 Google OAuth クライアントを設定した状態でのブラウザ間アカウント引き継ぎ
 - 実 Cloudflare 環境での `pinned_version_id` 即時ロールバック
