@@ -167,14 +167,30 @@
   color: var(--sumo-ink-muted);
 }
 
-.rowActions {
+.rikishiCard {
+  padding: 8px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-soft-border);
   display: flex;
-  gap: 4px;
-  flex-shrink: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rikishiHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rikishiActionGrid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr;
+  gap: 6px;
 }
 
 .actionBtn {
-  min-width: 58px;
+  min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
   padding: 0 8px;
   display: inline-flex;
@@ -188,11 +204,6 @@
   cursor: pointer;
   flex-shrink: 0;
   white-space: nowrap;
-}
-
-.actionBtnCompact {
-  min-width: var(--sumo-touch-min);
-  padding: 0 8px;
 }
 
 .actionBtnSecondary {

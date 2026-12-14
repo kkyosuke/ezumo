@@ -242,39 +242,50 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
             </div>
           ) : (
             initialData.myRikishi.map((r) => (
-              <article key={r.id} className={styles.rowCard} data-testid="my-rikishi-row">
-                <div className={styles.thumbBox}>
-                  <RikishiPreview strokes={r.strokes} size={50} label={r.name} />
-                </div>
-                <div className={styles.info}>
-                  <div className={styles.titleLine}>
-                    <span className={styles.classPill}>
-                      {WEIGHT_CLASS_META[r.weightClass].shortLabel}
-                    </span>
-                    <span className={styles.name}>{r.name}</span>
+              <article key={r.id} className={styles.rikishiCard} data-testid="my-rikishi-row">
+                <div className={styles.rikishiHeader}>
+                  <div className={styles.thumbBox}>
+                    <RikishiPreview strokes={r.strokes} size={50} label={r.name} />
                   </div>
-                  <div className={styles.meta}>
-                    最大{r.bestStreak}連勝 · 勝率{r.winRate}% · 防衛 {r.defenseWins}勝
-                    {r.defenseLosses}敗
+                  <div className={styles.info}>
+                    <div className={styles.titleLine}>
+                      <span className={styles.classPill}>
+                        {WEIGHT_CLASS_META[r.weightClass].shortLabel}
+                      </span>
+                      <span className={styles.name}>{r.name}</span>
+                    </div>
+                    <div className={styles.meta}>
+                      最大{r.bestStreak}連勝 · 勝率{r.winRate}% · 防衛 {r.defenseWins}勝
+                      {r.defenseLosses}敗
+                    </div>
                   </div>
                 </div>
-                <div className={styles.rowActions}>
+                <div className={styles.rikishiActionGrid}>
+                  <Link
+                    href={`/draw?mode=streak&base=${encodeURIComponent(r.id)}`}
+                    prefetch={false}
+                    className={styles.actionBtn}
+                    aria-label={`${r.name}をベースに描き直す`}
+                    data-testid="beya-redraw-btn"
+                  >
+                    改良して出陣
+                  </Link>
                   <button
                     type="button"
-                    className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnCompact}`}
+                    className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}
                     onClick={() => setQrTarget({ id: r.id, name: r.name })}
                     aria-label={`${r.name}の挑戦状QRを表示`}
                     data-testid="beya-qr-btn"
                   >
-                    QR
+                    挑戦QR
                   </button>
                   <button
                     type="button"
-                    className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnCompact}`}
+                    className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}
                     onClick={() => handleCopyChallenge(r.id, r.name)}
                     aria-label={`${r.name}の挑戦状URLをコピー`}
                   >
-                    URL
+                    URLコピー
                   </button>
                 </div>
               </article>

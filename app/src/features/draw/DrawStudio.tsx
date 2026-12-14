@@ -40,6 +40,8 @@ interface DrawStudioProps {
   readonly targetWeightClass: WeightClass | null;
   readonly targetOpponent: RikishiPublicDto | null;
   readonly initialShikona: string;
+  readonly initialStrokes?: readonly InkStroke[];
+  readonly baseRikishiName?: string | null;
   readonly onEnterBattle: (payload: {
     readonly pageToken: string;
     readonly mode: MatchMode;
@@ -51,12 +53,27 @@ interface DrawStudioProps {
   }) => Promise<ActionResult<MatchDetailDto>>;
 }
 
+function cloneInitialStrokes(raw: readonly InkStroke[] | undefined): InkStroke[] {
+  if (!raw || raw.length === 0) {
+    return [];
+  }
+  return raw
+    .filter((s) => s.pts.length >= 2)
+    .slice(0, MAX_STROKES)
+    .map((s) => ({
+      mat: s.mat,
+      pts: s.pts.slice(0, MAX_POINTS_PER_STROKE).map((p): StrokePoint => [p[0], p[1]]),
+    }));
+}
+
 export function DrawStudio({
   pageToken,
   mode,
   targetWeightClass,
   targetOpponent,
   initialShikona,
+  initialStrokes,
+  baseRikishiName = null,
   onEnterBattle,
 }: DrawStudioProps) {
   useSumoBgm("draw");
@@ -64,7 +81,12 @@ export function DrawStudio({
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const [strokes, setStrokes] = useState<InkStroke[]>([]);
+  const [initialSeed] = useState(() => {
+    const cloned = cloneInitialStrokes(initialStrokes);
+    return { strokes: cloned, analysis: analyzeStrokes(cloned) };
+  });
+
+  const [strokes, setStrokes] = useState<InkStroke[]>(() => initialSeed.strokes);
   const [material, setMaterial] = useState<InkMaterial>("black");
   const [showCog, setShowCog] = useState(true);
   const [showGhost, setShowGhost] = useState(Boolean(targetOpponent));
@@ -81,10 +103,10 @@ export function DrawStudio({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const strokesRef = useRef<InkStroke[]>([]);
+  const strokesRef = useRef<InkStroke[]>(initialSeed.strokes);
   const activePointerIdRef = useRef<number | null>(null);
-  const activeLengthRef = useRef(0);
-  const lastClassRef = useRef<WeightClass | null>(null);
+  const activeLengthRef = useRef(initialSeed.analysis.totalLengthPx);
+  const lastClassRef = useRef<WeightClass | null>(initialSeed.analysis.weightClass);
   const authorLoadedRef = useRef(false);
 
   const maxInkPercent = useMemo(() => {
@@ -99,6 +121,8 @@ export function DrawStudio({
 
   const maxLengthPx = (maxInkPercent / 100) * FULL_INK_LENGTH_PX;
   const analysis = useMemo(() => analyzeStrokes(strokes), [strokes]);
+  const overInkCap = analysis.inkPercent > maxInkPercent + 0.1;
+  const canSubmit = analysis.canEnter && !overInkCap;
 
   useEffect(() => {
     if (
@@ -346,7 +370,7 @@ export function DrawStudio({
   };
 
   const handleOpenConfirm = () => {
-    if (!analysis.canEnter) {
+    if (!canSubmit) {
       return;
     }
     if (!authorLoadedRef.current) {
@@ -365,7 +389,7 @@ export function DrawStudio({
 
   const handleBattleSubmit = async () => {
     const validStrokes = strokesRef.current.filter((s) => s.pts.length >= 2);
-    if (submitting || !analysis.canEnter || validStrokes.length === 0) {
+    if (submitting || !canSubmit || validStrokes.length === 0) {
       return;
     }
     setSubmitting(true);
@@ -402,12 +426,18 @@ export function DrawStudio({
     ? WEIGHT_CLASS_META[analysis.weightClass].tagline
     : `インク ${MIN_INK_PERCENT}% 以上で土俵入り`;
 
-  const modeCaption =
+  const baseModeCaption =
     mode === "yokozuna" && targetOpponent
       ? `横綱特攻: ${targetOpponent.name}（上限${maxInkPercent}%）`
       : mode === "challenge" && targetOpponent
         ? `指名挑戦: ${targetOpponent.name}（上限${maxInkPercent}%）`
         : "勝ち抜き場所（階級自動判定）";
+
+  const modeCaption = overInkCap
+    ? `インク超過（上限${maxInkPercent}%）—「戻す」か「全消し」で調整しよう`
+    : baseRikishiName
+      ? `${baseModeCaption} · 改良元「${baseRikishiName}」`
+      : baseModeCaption;
 
   return (
     <section className={styles.root} aria-label="お絵描きスタジオ">
@@ -452,7 +482,10 @@ export function DrawStudio({
           <span>中量(~65%)</span>
           <span>ヘビー(~100%)</span>
         </div>
-        <div className={styles.modeBar} data-testid="draw-mode-caption">
+        <div
+          className={`${styles.modeBar} ${overInkCap ? styles.modeBarOverCap : ""}`}
+          data-testid="draw-mode-caption"
+        >
           {modeCaption}
         </div>
       </div>
@@ -540,15 +573,17 @@ export function DrawStudio({
       <button
         type="button"
         className={styles.submitCta}
-        disabled={!analysis.canEnter}
+        disabled={!canSubmit}
         onClick={handleOpenConfirm}
         data-testid="draw-complete-btn"
       >
-        {analysis.canEnter
-          ? mode === "yokozuna"
-            ? "特攻完成！横綱へ挑む"
-            : "完成！土俵入りへ"
-          : `もう少し描こう！（${MIN_INK_PERCENT}%以上）`}
+        {overInkCap
+          ? `インク上限（${maxInkPercent}%）超過 — 「戻す」で調整`
+          : analysis.canEnter
+            ? mode === "yokozuna"
+              ? "特攻完成！横綱へ挑む"
+              : "完成！土俵入りへ"
+            : `もう少し描こう！（${MIN_INK_PERCENT}%以上）`}
       </button>
 
       <SumoDialog

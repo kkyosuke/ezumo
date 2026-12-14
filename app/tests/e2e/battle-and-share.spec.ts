@@ -35,7 +35,7 @@ async function assertU1Viewport(page: Page, expectMinCtaHeight = 0) {
   if (expectMinCtaHeight > 0) {
     const cta = page
       .locator("a, button")
-      .filter({ hasText: /次の相手へ|描き直してリベンジ/ })
+      .filter({ hasText: /次の相手へ|リベンジ/ })
       .first();
     const box = await cta.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(expectMinCtaHeight);
@@ -220,5 +220,87 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
     await expect(page.getByTestId("skip-battle-btn")).toBeVisible();
     await page.getByTestId("skip-battle-btn").click();
     await expect(page.getByTestId("battle-kimarite")).toBeVisible();
+  });
+
+  test("preloads owned rikishi strokes for revenge redraw, enforces over-cap adjustment, and blocks cross-user cloning", async ({
+    page,
+    browser,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 667 });
+    await page.goto("/draw?mode=streak");
+    await drawWideBaseRikishi(page);
+    await page.getByTestId("draw-complete-btn").click();
+    await page.getByRole("textbox", { name: /しこ名/ }).fill("微調整ベース丸");
+    await page.getByTestId("start-battle-btn").click();
+    await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+    await page.getByTestId("skip-battle-btn").click();
+
+    const intentUrl = (await page.getByTestId("share-x-btn").getAttribute("data-share-url")) ?? "";
+    const challengePath = new URL(new URL(intentUrl).searchParams.get("url") ?? "").pathname;
+    const ownedRikishiId = challengePath.replace(/^\/c\//, "");
+    expect(ownedRikishiId).toMatch(/^rk_/);
+
+    // 1. Open S7 My Beya and launch 改良して出陣 -> preloads previous strokes & incremented shikona
+    await page.goto("/my-beya");
+    await page.getByRole("tab", { name: /自分の力士/ }).click();
+    const myCard = page.getByTestId("my-rikishi-row").filter({ hasText: "微調整ベース丸" });
+    await expect(myCard).toBeVisible();
+    await assertU1Viewport(page);
+
+    await myCard.getByTestId("beya-redraw-btn").click();
+    await expect(page).toHaveURL(new RegExp(`/draw\\?mode=streak&base=${ownedRikishiId}$`));
+    await assertU1Viewport(page);
+    await expect(page.getByTestId("draw-mode-caption")).toContainText("改良元「微調整ベース丸」");
+
+    const preloadedPctText = (await page.getByTestId("draw-ink-pct").textContent()) ?? "";
+    const preloadedPct = Number.parseInt(preloadedPctText, 10);
+    expect(preloadedPct).toBeGreaterThanOrEqual(40);
+
+    // 2. Undo 1 stroke, add a red-rubber stroke, verify incremented shikona ("微調整ベース丸改"), and battle
+    await page.getByRole("button", { name: "戻す", exact: true }).click();
+    const afterUndoPct = Number.parseInt(
+      (await page.getByTestId("draw-ink-pct").textContent()) ?? "",
+      10,
+    );
+    expect(afterUndoPct).toBeLessThan(preloadedPct);
+    expect(afterUndoPct).toBeGreaterThan(0);
+
+    await page.getByRole("button", { name: "赤・ゴム" }).click();
+    const canvas = page.getByTestId("draw-canvas");
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.55);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.55);
+      await page.mouse.up();
+    }
+    await page.getByTestId("draw-complete-btn").click();
+    await expect(page.getByRole("textbox", { name: /しこ名/ })).toHaveValue("微調整ベース丸改");
+    await page.getByTestId("start-battle-btn").click();
+    await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+    await expect(page.getByTestId("battle-east-name")).toHaveText("微調整ベース丸改");
+
+    // 3. Over-cap preload guard: loading a mid/heavy base into a light-class challenge disables submit until undone
+    await page.goto(`/draw?mode=challenge&target=npc_light_stick&base=${ownedRikishiId}`);
+    await expect(page.getByTestId("draw-mode-caption")).toContainText("インク超過（上限30%）");
+    await expect(page.getByTestId("draw-complete-btn")).toBeDisabled();
+    await page.getByRole("button", { name: "戻す", exact: true }).click();
+    await page.getByRole("button", { name: "戻す", exact: true }).click();
+    await expect(page.getByTestId("draw-complete-btn")).toBeEnabled();
+
+    // 4. Cross-user isolation: another browser context passing ?base=<ownedRikishiId> gets a BLANK canvas & 0 cookies
+    const guestCtx = await browser.newContext({ viewport: { width: 360, height: 667 } });
+    try {
+      const guestPage = await guestCtx.newPage();
+      const drawRes = await guestPage.goto(`/draw?mode=streak&base=${ownedRikishiId}`);
+      expect(drawRes?.status()).toBe(200);
+      expect(drawRes?.headers().vary?.toLowerCase()).toContain("cookie");
+      await expect(guestPage.getByTestId("draw-ink-pct")).toHaveText("0% / 100%");
+      await expect(guestPage.getByTestId("draw-mode-caption")).not.toContainText("微調整ベース丸");
+      expect(await guestCtx.cookies()).toHaveLength(0);
+    } finally {
+      await guestCtx.close();
+    }
   });
 });

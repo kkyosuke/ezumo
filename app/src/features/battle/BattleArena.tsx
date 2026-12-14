@@ -22,6 +22,7 @@ import styles from "./BattleArena.module.css";
 interface BattleArenaProps {
   readonly match: MatchDetailDto;
   readonly canContinueStreak: boolean;
+  readonly canRedrawEast: boolean;
   readonly pageToken: string;
   readonly siteOrigin: string;
   readonly onNextStreak: (payload: {
@@ -70,6 +71,7 @@ function prefersReducedMotion(): boolean {
 export function BattleArena({
   match,
   canContinueStreak,
+  canRedrawEast,
   pageToken,
   siteOrigin,
   onNextStreak,
@@ -529,12 +531,15 @@ export function BattleArena({
 
   const eastWon = match.winnerSide === "east";
   const classLabel = WEIGHT_CLASS_META[match.weightClass].label;
-  const retryHref =
+  const baseRetryHref =
     match.mode === "yokozuna"
       ? `/draw?mode=yokozuna&class=${match.weightClass}`
       : match.mode === "challenge"
         ? `/draw?mode=challenge&target=${encodeURIComponent(match.west.id)}`
         : "/draw?mode=streak";
+  const retryHref = canRedrawEast
+    ? `${baseRetryHref}&base=${encodeURIComponent(match.east.id)}`
+    : baseRetryHref;
 
   return (
     <section className={styles.root} aria-label="オート取組と結果">
@@ -708,9 +713,18 @@ export function BattleArena({
               </span>
             </button>
           ) : (
-            <Link href={retryHref} prefetch={false} className={styles.primaryCta}>
-              <span>描き直してリベンジ！</span>
-              <span className={styles.primaryCtaSub}>重心や赤ゴム・青氷インクで攻略しよう</span>
+            <Link
+              href={retryHref}
+              prefetch={false}
+              className={styles.primaryCta}
+              data-testid="revenge-redraw-cta"
+            >
+              <span>{canRedrawEast ? "今の絵を微調整してリベンジ！" : "描き直してリベンジ！"}</span>
+              <span className={styles.primaryCtaSub}>
+                {canRedrawEast
+                  ? "前の形を引き継いで重心・赤ゴム・青氷を改良"
+                  : "重心や赤ゴム・青氷インクで攻略しよう"}
+              </span>
             </Link>
           )}
 

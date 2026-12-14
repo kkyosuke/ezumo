@@ -229,11 +229,35 @@ export async function getRikishiById(
   return rows[0] ? toRikishiDto(rows[0]) : null;
 }
 
+/**
+ * Returns a non-NPC rikishi strictly owned by `userId` for revenge-redraw preloading.
+ * Returns `null` for other players' rikishi or NPCs so strokes cannot be cloned across users.
+ */
+export async function getOwnedRikishiById(
+  db: AppDatabase,
+  id: string,
+  userId: string,
+): Promise<RikishiPublicDto | null> {
+  if (!userId) {
+    return null;
+  }
+  const rows = await db
+    .select()
+    .from(rikishi)
+    .where(and(eq(rikishi.id, id), eq(rikishi.userId, userId), eq(rikishi.isNpc, false)))
+    .limit(1);
+  return rows[0] ? toRikishiDto(rows[0]) : null;
+}
+
 export async function getMatchViewContext(
   db: AppDatabase,
   matchId: string,
   viewerUserId: string | null,
-): Promise<{ readonly match: MatchDetailDto; readonly canContinueStreak: boolean } | null> {
+): Promise<{
+  readonly match: MatchDetailDto;
+  readonly canContinueStreak: boolean;
+  readonly canRedrawEast: boolean;
+} | null> {
   const matchRows = await db.select().from(matches).where(eq(matches.id, matchId)).limit(1);
   const row = matchRows[0];
   if (!row) {
@@ -248,6 +272,8 @@ export async function getMatchViewContext(
   if (!eastRow || !westRow) {
     return null;
   }
+
+  const canRedrawEast = Boolean(viewerUserId && eastRow.userId === viewerUserId && !eastRow.isNpc);
 
   let canContinueStreak = Boolean(
     viewerUserId &&
@@ -283,6 +309,7 @@ export async function getMatchViewContext(
       createdAtMs: row.createdAt.getTime(),
     },
     canContinueStreak,
+    canRedrawEast,
   };
 }
 
