@@ -26,3 +26,4 @@
 5. **PR #5**: S7 マイ部屋＆留守番防衛ログ・ヘッダー未読バッジ・Google OAuth 連携 UI・S8 `/c/[rikishiId]` 1 タップ挑戦状 LP＆動的 OGP・PWA マニフェスト/SEO・別ブラウザ間非同期防衛 E2E
 6. **PR #6**: `kkyosuke/games` 準拠の CI/CD（`_verify.yml` / `deploy-dev.yml` / `deploy-prd.yml` / 4 Composite Actions）・Pulumi 運用ガード（Cloudflare Access・即時ロールバック・共有 Zone 衝突回避・Node.js モック＆ワークフロー契約テスト）・運用/永続化/開発文書整備
 7. **PR #7**: ゼロ依存 ISO/IEC 18004 QR コードエンコーダ（ECC-M・V1〜V10）・挑戦状 QR モーダル＆PNG 保存（S6/S7/S8）・1280×720 リザルト PNG への QR 埋め込み
+8. **PR #8**: ゼロ依存 1200×630 OGP ラスタライザ＆RFC 2083 PNG エンコーダ・静的 `/og-home.png`・実力士ストローク入り動的 `/og/[rikishiId]`・`summary_large_image` メタデータ＆`_headers`/Edge Cache ルール整合

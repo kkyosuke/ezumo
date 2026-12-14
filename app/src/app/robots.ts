@@ -15,7 +15,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/banzuke", "/draw", "/c/"],
+        allow: ["/", "/banzuke", "/draw", "/c/", "/og/", "/og-home.png"],
         disallow: ["/api/", "/my-beya"],
       },
     ],

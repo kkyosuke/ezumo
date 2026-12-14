@@ -1,12 +1,54 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { SumoShell } from "@/components/SumoShell";
 import { BanzukeScreen } from "@/features/lobby/BanzukeScreen";
 import { isWeightClass } from "@/lib/inkPhysics";
+import { OG_HEIGHT, OG_WIDTH } from "@/lib/ogRaster";
+import { buildHomeOgImageUrl, buildPublicUrl, DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
 import type { BanzukeSummaryDto, WeightClass } from "@/lib/types";
 import { createAppDatabase } from "@/server/db";
 import { getServerRuntimeEnv } from "@/server/env";
+import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
 import { getBanzukeSummary } from "@/server/sumo/service";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const [env, headerStore] = await Promise.all([getServerRuntimeEnv(), headers()]);
+  const origin =
+    env.betterAuthUrl ?? resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
+  const ogImageUrl = buildHomeOgImageUrl(origin);
+  const title = "番付表・金星殿堂";
+  const description =
+    "軽量級・中量級・ヘビー級の連勝横綱と、無敗横綱を撃破した金星の歴史をチェックして1タップ挑戦！";
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title: `${title} | イラスト相撲`,
+      description,
+      url: buildPublicUrl("/banzuke", origin),
+      type: "website",
+      locale: "ja_JP",
+      siteName: "イラスト相撲",
+      images: [
+        {
+          url: ogImageUrl,
+          width: OG_WIDTH,
+          height: OG_HEIGHT,
+          alt: "イラスト相撲 番付表・金星殿堂",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${title} | イラスト相撲`,
+      description,
+      images: [ogImageUrl],
+    },
+  };
+}
 
 const EMPTY_SUMMARY: BanzukeSummaryDto = {
   byClass: {
