@@ -55,19 +55,37 @@ async function drawSumoStroke(page: Page, startRatioX: number, endRatioX: number
 }
 
 test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
-  test("navigates S1 class tabs, help modal, and S2 Banzuke + Kinboshi Hall", async ({ page }) => {
+  test("navigates S1 class tabs, help modal, and S2 Banzuke + Kinboshi Hall", async ({
+    page,
+    request,
+  }) => {
+    const banzukeRes = await request.get("/api/banzuke");
+    const banzuke = (await banzukeRes.json()) as {
+      byClass: {
+        light: { yokozuna: { id: string; name: string } };
+        mid: { yokozuna: { id: string; name: string } };
+        heavy: { yokozuna: { id: string; name: string } };
+      };
+    };
+
     await page.setViewportSize({ width: 360, height: 667 });
     await page.goto("/");
 
     // Default mid-weight Yokozuna
-    await expect(page.getByRole("heading", { name: "どすこい猫山" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: banzuke.byClass.mid.yokozuna.name }),
+    ).toBeVisible();
 
     // Switch weight class tabs
     await page.getByRole("tab", { name: "軽量級" }).click();
-    await expect(page.getByRole("heading", { name: "一筆ノ富士" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: banzuke.byClass.light.yokozuna.name }),
+    ).toBeVisible();
 
     await page.getByRole("tab", { name: "ヘビー級" }).click();
-    await expect(page.getByRole("heading", { name: "鉄壁ピラミッド海" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: banzuke.byClass.heavy.yokozuna.name }),
+    ).toBeVisible();
 
     // Open & close "?" help modal
     await page.getByRole("button", { name: "遊び方を見る" }).click();
@@ -79,7 +97,7 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     await page.getByRole("link", { name: "番付表を見る" }).click();
     await expect(page).toHaveURL(/\/banzuke\?class=heavy/);
     await expect(page.getByRole("heading", { name: "番付表・金星の殿堂" })).toBeVisible();
-    await expect(page.getByText("鉄壁ピラミッド海")).toBeVisible();
+    await expect(page.getByText(banzuke.byClass.heavy.yokozuna.name)).toBeVisible();
     await assertU1Viewport(page);
 
     // Toggle Kinboshi Hall tab
@@ -91,8 +109,12 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     // Switch back to rankings and click 挑む -> S3 Draw Studio in challenge mode
     await page.getByRole("tab", { name: "連勝番付" }).click();
     await page.getByRole("link", { name: "挑む" }).first().click();
-    await expect(page).toHaveURL(/\/draw\?mode=challenge&target=npc_heavy_yokozuna/);
-    await expect(page.getByTestId("draw-mode-caption")).toContainText("鉄壁ピラミッド海");
+    await expect(page).toHaveURL(
+      new RegExp(`/draw\\?mode=challenge&target=${banzuke.byClass.heavy.yokozuna.id}`),
+    );
+    await expect(page.getByTestId("draw-mode-caption")).toContainText(
+      banzuke.byClass.heavy.yokozuna.name,
+    );
   });
 
   test("draws a multi-material rikishi in S3, runs trial drop, confirms S4, and executes a real D1 match", async ({
@@ -155,7 +177,7 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     // Wait for Server Action to run Matter.js on worker + write D1 + redirect to /battle/mt_*
     await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
     await expect(page.getByTestId("battle-kimarite")).toBeVisible();
-    await expect(page.getByText("テスト乃山")).toBeVisible();
+    await expect(page.getByText("東：テスト乃山")).toBeVisible();
 
     // Anonymous Better Auth session cookie must now be set as HttpOnly
     const cookies = await context.cookies();
@@ -166,11 +188,19 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
 
   test("enforces Yokozuna weight class ink cap, opponent comparison toggle, and invalid challenge target fallback", async ({
     page,
+    request,
   }) => {
+    const banzukeRes = await request.get("/api/banzuke");
+    const banzuke = (await banzukeRes.json()) as {
+      byClass: { light: { yokozuna: { name: string } } };
+    };
+
     await page.setViewportSize({ width: 360, height: 667 });
     await page.goto("/draw?mode=yokozuna&class=light");
 
-    await expect(page.getByTestId("draw-mode-caption")).toContainText("一筆ノ富士");
+    await expect(page.getByTestId("draw-mode-caption")).toContainText(
+      banzuke.byClass.light.yokozuna.name,
+    );
     await expect(page.getByTestId("draw-mode-caption")).toContainText("上限30%");
     await expect(page.getByTestId("draw-ink-pct")).toContainText("/ 30%");
 

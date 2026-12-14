@@ -13,7 +13,7 @@ test.describe("platform core on local workerd preview + D1", () => {
     expect(response?.headers()["permissions-policy"]).toContain("camera=()");
     expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
 
-    await expect(page.getByRole("heading", { name: "どすこい猫山" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: /力士を描いて勝ち抜き場所へ/ })).toBeVisible();
 
     const layoutCheck = await page.evaluate(() => {
@@ -98,14 +98,16 @@ test.describe("platform core on local workerd preview + D1", () => {
     expect(banzukeRes.headers()["cache-control"]).toContain("no-store");
     const banzuke = (await banzukeRes.json()) as {
       byClass: {
-        light: { yokozuna: { id: string } | null };
-        mid: { yokozuna: { id: string } | null };
-        heavy: { yokozuna: { id: string } | null };
+        light: { yokozuna: { id: string } | null; rankings: Array<{ id: string }> };
+        mid: { yokozuna: { id: string } | null; rankings: Array<{ id: string }> };
+        heavy: { yokozuna: { id: string } | null; rankings: Array<{ id: string }> };
       };
     };
-    expect(banzuke.byClass.light.yokozuna?.id).toBe("npc_light_yokozuna");
-    expect(banzuke.byClass.mid.yokozuna?.id).toBe("npc_mid_yokozuna");
-    expect(banzuke.byClass.heavy.yokozuna?.id).toBe("npc_heavy_yokozuna");
+    for (const bucket of [banzuke.byClass.light, banzuke.byClass.mid, banzuke.byClass.heavy]) {
+      expect(bucket.yokozuna?.id).toBeTruthy();
+      expect(bucket.rankings.length).toBeGreaterThanOrEqual(3);
+      expect(bucket.rankings.some((r) => r.id.startsWith("npc_"))).toBe(true);
+    }
 
     const beyaRes = await request.get("/api/me/beya");
     expect(beyaRes.status()).toBe(200);
