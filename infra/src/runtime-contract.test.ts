@@ -419,6 +419,8 @@ assets:
     expect(rl.expression).toContain('not starts_with(http.request.uri.path, "/_next/static/")');
     expect(rl.expression).toContain('http.request.uri.path ne "/icon.svg"');
     expect(rl.expression).toContain('http.request.uri.path ne "/manifest.webmanifest"');
+    expect(rl.expression).toContain('http.request.uri.path ne "/og-home.png"');
+    expect(rl.expression).not.toContain('"/og/"');
     expect(rl.expression).toContain("not cf.client.bot");
 
     const cacheRules = buildEdgeCacheRules("paper-sumo.kyosuke.dev");
@@ -426,6 +428,8 @@ assets:
     expect(cacheRules[0]?.ref).toBe("paper_sumo_cache_static_assets");
     expect(cacheRules[0]?.expression).toContain('http.host eq "paper-sumo.kyosuke.dev"');
     expect(cacheRules[0]?.expression).toContain("/_next/static/");
+    expect(cacheRules[0]?.expression).toContain('http.request.uri.path eq "/og-home.png"');
+    expect(cacheRules[0]?.expression).toContain('starts_with(http.request.uri.path, "/og/")');
     expect(cacheRules[0]?.actionParameters).toEqual({
       cache: true,
       edgeTtl: { mode: "respect_origin" },

@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChallengeQrDialog } from "@/components/ChallengeQrDialog";
 import {
   type CheerParticle,
   interpolateReplayFrame,
   renderBattleStageFrame,
 } from "@/lib/battleStageCanvas";
 import { BRAND_DOWNLOAD_PREFIX, BRAND_HASHTAGS, formatBrandHashtagText } from "@/lib/brand";
+import { triggerBlobDownload } from "@/lib/browserDownload";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import { buildSumoShareText, renderResultCardPng } from "@/lib/resultCard";
 import { buildChallengeUrl, buildXShareIntentUrl } from "@/lib/siteUrl";
@@ -48,18 +50,6 @@ const CUTIN_HOLD_MS = 900;
 const REPLAY_CLIP_MS = 3000;
 const REPLAY_RATE = 0.62;
 const REPLAY_STAMP_HOLD_MS = 1100;
-
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.style.display = "none";
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
 
 function openXIntentSafely(url: string): boolean {
   try {
@@ -101,6 +91,7 @@ export function BattleArena({
   const [exportingGif, setExportingGif] = useState(false);
   const [sharingX, setSharingX] = useState(false);
   const [nextLoading, setNextLoading] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   // Refs decoupled from React state so mobile URL-bar/orientation resizes never reset playback
   const stageDimsRef = useRef({ width: 320, height: 240 });
@@ -127,13 +118,13 @@ export function BattleArena({
     [shareText, challengeUrl],
   );
 
-  // Pre-render 1280x720 result card PNG once S6 result appears so X share opens inside the click gesture
+  // Pre-render 1280x720 result card PNG (with embedded challenge QR) once S6 result appears
   useEffect(() => {
     if (viewMode !== "result" || cachedCardPngRef.current) {
       return;
     }
     let cancelled = false;
-    void renderResultCardPng(match).then((blob) => {
+    void renderResultCardPng(match, challengeUrl).then((blob) => {
       if (!cancelled && blob) {
         cachedCardPngRef.current = blob;
       }
@@ -141,7 +132,7 @@ export function BattleArena({
     return () => {
       cancelled = true;
     };
-  }, [viewMode, match]);
+  }, [viewMode, match, challengeUrl]);
 
   // Measure responsive stage canvas into ref (never restarts rAF playback on viewport resize)
   useEffect(() => {
@@ -439,7 +430,7 @@ export function BattleArena({
     }
     setSharingX(true);
     try {
-      const pngBlob = cachedCardPngRef.current ?? (await renderResultCardPng(match));
+      const pngBlob = cachedCardPngRef.current ?? (await renderResultCardPng(match, challengeUrl));
       if (pngBlob) {
         cachedCardPngRef.current = pngBlob;
       }
@@ -677,10 +668,18 @@ export function BattleArena({
             <button
               type="button"
               className={styles.shareBtn}
+              onClick={() => setQrOpen(true)}
+              data-testid="open-qr-btn"
+            >
+              挑戦QR
+            </button>
+            <button
+              type="button"
+              className={styles.shareBtn}
               onClick={handleCopyChallenge}
               data-testid="copy-challenge-btn"
             >
-              挑戦状URL
+              URLコピー
             </button>
           </div>
 
@@ -712,6 +711,14 @@ export function BattleArena({
               番付トップへ
             </Link>
           </div>
+
+          <ChallengeQrDialog
+            open={qrOpen}
+            rikishiName={match.east.name}
+            rikishiId={match.east.id}
+            challengeUrl={challengeUrl}
+            onClose={() => setQrOpen(false)}
+          />
         </>
       )}
     </section>

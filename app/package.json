@@ -6,6 +6,7 @@
   "packageManager": "bun@1.4.5",
   "scripts": {
     "config:generate": "bun ./scripts/generate-wrangler.ts",
+    "assets:og": "bun ./scripts/generate-og-home.ts",
     "dev": "bun run config:generate && next dev",
     "build": "next build",
     "build:worker": "bun run config:generate && opennextjs-cloudflare build && opennextjs-cloudflare populateCache local && bun ./scripts/bundle-worker.ts",

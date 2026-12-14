@@ -81,9 +81,12 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
       expect(beyaRes?.headers().vary?.toLowerCase()).toContain("cookie");
       await assertU1Viewport(pageA);
       await pageA.getByRole("tab", { name: /自分の力士/ }).click();
-      await expect(
-        pageA.getByTestId("my-rikishi-row").filter({ hasText: "防衛テスト丸" }),
-      ).toBeVisible();
+      const myRow = pageA.getByTestId("my-rikishi-row").filter({ hasText: "防衛テスト丸" });
+      await expect(myRow).toBeVisible();
+      await myRow.getByTestId("beya-qr-btn").click();
+      await expect(pageA.getByTestId("challenge-qr-svg")).toBeVisible();
+      await expect(pageA.getByTestId("challenge-qr-url")).toContainText(challengePath);
+      await pageA.getByRole("button", { name: "閉じる" }).click();
 
       // 2. Player B (fresh unauthenticated context) opens S8 /c/<rikishiAId>
       const s8Res = await pageB.goto(challengePath);
@@ -96,9 +99,38 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
         .locator('meta[property="og:site_name"]')
         .getAttribute("content");
       expect(ogSiteName).toBe("ezumo");
+      const rikishiId = challengePath.replace(/^\/c\//, "");
+      const expectedOgImage = `http://127.0.0.1:8788/og/${rikishiId}.png`;
+      await expect(pageB.locator('meta[property="og:image"]')).toHaveAttribute(
+        "content",
+        expectedOgImage,
+      );
+      await expect(pageB.locator('meta[name="twitter:card"]')).toHaveAttribute(
+        "content",
+        "summary_large_image",
+      );
+      const dynamicOgRes = await pageB.request.get(`/og/${rikishiId}.png`);
+      expect(dynamicOgRes.status()).toBe(200);
+      expect(dynamicOgRes.headers()["content-type"]).toContain("image/png");
+      expect(dynamicOgRes.headers()["cache-control"]).toContain("public");
+      expect(dynamicOgRes.headers()["cache-control"]).toContain("s-maxage=3600");
+      expect(dynamicOgRes.headers()["x-content-type-options"]).toBe("nosniff");
+      expect(dynamicOgRes.headers()["set-cookie"]).toBeUndefined();
+      const dynamicOgBytes = await dynamicOgRes.body();
+      expect(
+        dynamicOgBytes
+          .subarray(0, 8)
+          .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+      ).toBe(true);
+      expect(dynamicOgBytes.readUInt32BE(16)).toBe(1200);
+      expect(dynamicOgBytes.readUInt32BE(20)).toBe(630);
       await assertU1Viewport(pageB);
       const ctaBox = await pageB.getByTestId("challenge-accept-cta").boundingBox();
       expect(ctaBox?.height ?? 0).toBeGreaterThanOrEqual(64);
+      // Verify QR modal works on S8 Challenge LP too
+      await pageB.getByTestId("challenge-qr-btn").click();
+      await expect(pageB.getByTestId("challenge-qr-svg")).toBeVisible();
+      await pageB.getByRole("button", { name: "閉じる" }).click();
       // Visiting S8 as guest must NOT mint cookies
       expect(await ctxB.cookies()).toHaveLength(0);
 
@@ -154,6 +186,18 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
     expect(missing?.status()).toBe(404);
     await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
 
+    const missingOg = await request.get("/og/nonexistent_rikishi_999.png");
+    expect(missingOg.status()).toBe(404);
+    expect(missingOg.headers()["cache-control"]).toContain("no-store");
+
+    const invalidOg = await request.get("/og/bad.id!");
+    expect(invalidOg.status()).toBe(400);
+    expect(invalidOg.headers()["cache-control"]).toContain("no-store");
+
+    const doubleExtOg = await request.get("/og/bad.png.png");
+    expect(doubleExtOg.status()).toBe(400);
+    expect(doubleExtOg.headers()["cache-control"]).toContain("no-store");
+
     const manifestRes = await request.get("/manifest.webmanifest");
     expect(manifestRes.status()).toBe(200);
     const manifestJson = (await manifestRes.json()) as {
@@ -170,6 +214,7 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
 
     // Verify dynamic runtime origin resolution (not statically baked) and host-spoofing resistance
     const robotsPlain = await (await request.get("/robots.txt")).text();
+    expect(robotsPlain).toContain("Allow: /og/");
     expect(robotsPlain).toContain("Disallow: /api/");
     expect(robotsPlain).toContain("Disallow: /my-beya");
     expect(robotsPlain).toContain("Sitemap: http://127.0.0.1:8788/sitemap.xml");

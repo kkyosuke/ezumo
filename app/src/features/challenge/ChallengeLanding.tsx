@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ChallengeQrDialog } from "@/components/ChallengeQrDialog";
 import { RikishiPreview } from "@/components/RikishiPreview";
 import { getWeightClassMaxInkPercent, WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import { buildChallengeUrl } from "@/lib/siteUrl";
@@ -16,6 +17,7 @@ interface ChallengeLandingProps {
 
 export function ChallengeLanding({ rikishi, siteOrigin }: ChallengeLandingProps) {
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
   const classMeta = WEIGHT_CLASS_META[rikishi.weightClass];
   const maxInk = getWeightClassMaxInkPercent(rikishi.weightClass);
   const challengeUrl = buildChallengeUrl(rikishi.id, siteOrigin);
@@ -78,13 +80,29 @@ export function ChallengeLanding({ rikishi, siteOrigin }: ChallengeLandingProps)
       </Link>
 
       <div className={styles.subRow}>
+        <button
+          type="button"
+          className={styles.subBtn}
+          onClick={() => setQrOpen(true)}
+          data-testid="challenge-qr-btn"
+        >
+          QRコード
+        </button>
         <button type="button" className={styles.subBtn} onClick={handleCopy}>
-          挑戦状URLをコピー
+          URLコピー
         </button>
         <Link href="/" prefetch={false} className={styles.subBtn}>
-          番付トップへ
+          番付トップ
         </Link>
       </div>
+
+      <ChallengeQrDialog
+        open={qrOpen}
+        rikishiName={rikishi.name}
+        rikishiId={rikishi.id}
+        challengeUrl={challengeUrl}
+        onClose={() => setQrOpen(false)}
+      />
     </section>
   );
 }

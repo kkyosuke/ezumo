@@ -167,21 +167,32 @@
   color: var(--sumo-ink-muted);
 }
 
+.rowActions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .actionBtn {
-  min-width: 68px;
+  min-width: 58px;
   min-height: var(--sumo-touch-min);
-  padding: 0 10px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background-color: var(--sumo-vermilion);
   color: var(--sumo-white);
   border: var(--sumo-frame-border);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 800;
   cursor: pointer;
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.actionBtnCompact {
+  min-width: var(--sumo-touch-min);
+  padding: 0 8px;
 }
 
 .actionBtnSecondary {

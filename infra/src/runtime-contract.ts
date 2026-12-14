@@ -1180,12 +1180,13 @@ type StaticAssetPathSpec =
 
 /**
  * Single source of truth for static asset paths shared between Zone Rate Limit exclusions
- * and Zone Edge Cache Rules (mirrors `app/public/_headers`, `/icon.svg`, and `/manifest.webmanifest`).
+ * and Zone Edge Cache Rules (mirrors `app/public/_headers`, `/icon.svg`, `/og-home.png`, and `/manifest.webmanifest`).
  */
 const STATIC_ASSET_PATH_SPECS: readonly StaticAssetPathSpec[] = [
   { kind: "prefix", prefix: "/_next/static/" },
   { kind: "exact", path: "/icon.svg" },
   { kind: "exact", path: "/manifest.webmanifest" },
+  { kind: "exact", path: "/og-home.png" },
 ];
 
 function formatStaticAssetWirefilterClause(spec: StaticAssetPathSpec, negated: boolean): string {
@@ -1201,6 +1202,7 @@ function formatStaticAssetWirefilterClause(spec: StaticAssetPathSpec, negated: b
  * Builds a single Zone Free-plan compatible Cloudflare Rate Limiting rule (phase: `http_ratelimit`).
  * On Cloudflare Free zones, expressions may only use `http.request.uri.path` and `cf.client.bot`,
  * period and mitigationTimeout are fixed at 10 seconds, and `cf.colo.id` is required alongside `ip.src`.
+ * Dynamic `/og/*` remains protected by rate limiting because it reads D1 on cache misses.
  */
 export function buildFreePlanRateLimitRule(requestsPer10s: number): CloudflareRateLimitRuleSpec {
   validateIntegerInRange(
@@ -1230,8 +1232,8 @@ export function buildFreePlanRateLimitRule(requestsPer10s: number): CloudflareRa
 /**
  * Builds Zone Free-plan compatible Edge Cache Rules (phase: `http_request_cache_settings`, 2 rules <= 10 cap)
  * strictly scoped to the public `prd` hostname so Access-protected `dev` and sibling subdomains stay unaffected.
- * Static assets follow origin `_headers` TTLs, while dynamic SSR pages (`/`, `/banzuke`, `/draw`,
- * `/battle/*`, `/my-beya`, `/c/*`) and `/api/*` bypass cache so per-request signed `pageToken` and
+ * Static assets and public `/og/*` images follow origin TTLs, while dynamic SSR pages (`/`, `/banzuke`,
+ * `/draw`, `/battle/*`, `/my-beya`, `/c/*`) and `/api/*` bypass cache so per-request signed `pageToken` and
  * session-dependent state are never cached at the edge.
  */
 export function buildEdgeCacheRules(hostname: string): CloudflareEdgeCacheRuleSpec[] {
@@ -1239,14 +1241,15 @@ export function buildEdgeCacheRules(hostname: string): CloudflareEdgeCacheRuleSp
   if (!CUSTOM_DOMAIN_HOSTNAME_PATTERN.test(normalizedHost)) {
     throw new Error(`Invalid edge cache hostname: "${hostname}"`);
   }
-  const matchStaticClauses = STATIC_ASSET_PATH_SPECS.map((spec) =>
-    formatStaticAssetWirefilterClause(spec, false),
-  ).join(" or ");
+  const matchStaticClauses = [
+    ...STATIC_ASSET_PATH_SPECS.map((spec) => formatStaticAssetWirefilterClause(spec, false)),
+    'starts_with(http.request.uri.path, "/og/")',
+  ].join(" or ");
   return [
     {
       ref: "paper_sumo_cache_static_assets",
       description:
-        "Cache immutable Next.js static bundles, app icon, and PWA manifest respecting origin Cache-Control TTLs",
+        "Cache immutable Next.js static bundles, app icon, PWA manifest, and public OGP images respecting origin Cache-Control TTLs",
       expression: `(http.host eq "${normalizedHost}" and (${matchStaticClauses}))`,
       action: "set_cache_settings",
       enabled: true,

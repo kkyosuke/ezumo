@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ChallengeQrDialog } from "@/components/ChallengeQrDialog";
 import { RikishiPreview } from "@/components/RikishiPreview";
 import { BEYA_READ_EVENT } from "@/components/SumoShellControls";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
@@ -24,6 +25,9 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
   );
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [qrTarget, setQrTarget] = useState<{ readonly id: string; readonly name: string } | null>(
+    null,
+  );
 
   // Mark unread offline defenses read without aborting on quick navigation (keepalive)
   useEffect(() => {
@@ -254,13 +258,25 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
                     {r.defenseLosses}敗
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}
-                  onClick={() => handleCopyChallenge(r.id, r.name)}
-                >
-                  挑戦状
-                </button>
+                <div className={styles.rowActions}>
+                  <button
+                    type="button"
+                    className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnCompact}`}
+                    onClick={() => setQrTarget({ id: r.id, name: r.name })}
+                    aria-label={`${r.name}の挑戦状QRを表示`}
+                    data-testid="beya-qr-btn"
+                  >
+                    QR
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnCompact}`}
+                    onClick={() => handleCopyChallenge(r.id, r.name)}
+                    aria-label={`${r.name}の挑戦状URLをコピー`}
+                  >
+                    URL
+                  </button>
+                </div>
               </article>
             ))
           )
@@ -336,6 +352,14 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
           </button>
         ) : null}
       </div>
+
+      <ChallengeQrDialog
+        open={qrTarget !== null}
+        rikishiName={qrTarget?.name ?? ""}
+        rikishiId={qrTarget?.id ?? ""}
+        challengeUrl={qrTarget ? buildChallengeUrl(qrTarget.id, siteOrigin) : ""}
+        onClose={() => setQrTarget(null)}
+      />
     </section>
   );
 }
