@@ -13,9 +13,9 @@ config:
   paper-sumo-infra:deployWorker: true
   paper-sumo-infra:workerName: paper-sumo-prd
   paper-sumo-infra:enableWorkersDevSubdomain: false
-  paper-sumo-infra:customDomain: paper-sumo.kyosuke.dev
+  paper-sumo-infra:customDomain: ezumo.kyosuke.dev
   paper-sumo-infra:zoneName: kyosuke.dev
-  paper-sumo-infra:siteUrl: https://paper-sumo.kyosuke.dev
+  paper-sumo-infra:siteUrl: https://ezumo.kyosuke.dev
   paper-sumo-infra:observabilityHeadSamplingRate: 0.1
   paper-sumo-infra:manageZoneSecurity: false
   paper-sumo-infra:rateLimitRequestsPer10s: 80

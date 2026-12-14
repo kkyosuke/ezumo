@@ -188,9 +188,9 @@ assets:
       workerName: "paper-sumo-prd",
       deployWorker: true,
       enableWorkersDevSubdomain: false,
-      customDomain: "paper-sumo.kyosuke.dev",
+      customDomain: "ezumo.kyosuke.dev",
       zoneName: "kyosuke.dev",
-      siteUrl: "https://paper-sumo.kyosuke.dev",
+      siteUrl: "https://ezumo.kyosuke.dev",
       observabilityHeadSamplingRate: 0.1,
       gameActionSecret: TEST_GAME_ACTION_SECRET,
       betterAuthSecret: TEST_BETTER_AUTH_SECRET,
@@ -221,7 +221,7 @@ assets:
           workerName: "paper-sumo-dev",
           deployWorker: true,
           enableWorkersDevSubdomain: false,
-          customDomain: "dev.paper-sumo.kyosuke.dev",
+          customDomain: "dev.ezumo.kyosuke.dev",
           zoneName: "kyosuke.dev",
           [flag]: true,
         }),
@@ -238,9 +238,9 @@ assets:
         workerName: "paper-sumo-prd",
         deployWorker: true,
         enableWorkersDevSubdomain: false,
-        customDomain: "paper-sumo.kyosuke.dev",
+        customDomain: "ezumo.kyosuke.dev",
         zoneName: "kyosuke.dev",
-        siteUrl: "https://paper-sumo.kyosuke.dev",
+        siteUrl: "https://ezumo.kyosuke.dev",
         observabilityHeadSamplingRate: 0.1,
         manageZoneSecurity: false,
         enableEdgeCache: false,
@@ -272,18 +272,18 @@ assets:
     // siteUrl must strictly match https://<customDomain> (reject mismatched host, http, port, subpath, query, hash)
     for (const badSiteUrl of [
       "https://other.kyosuke.dev",
-      "http://paper-sumo.kyosuke.dev",
-      "https://paper-sumo.kyosuke.dev:8443",
-      "https://paper-sumo.kyosuke.dev/subpath",
-      "https://paper-sumo.kyosuke.dev/?foo=1",
-      "https://paper-sumo.kyosuke.dev/#section",
+      "http://ezumo.kyosuke.dev",
+      "https://ezumo.kyosuke.dev:8443",
+      "https://ezumo.kyosuke.dev/subpath",
+      "https://ezumo.kyosuke.dev/?foo=1",
+      "https://ezumo.kyosuke.dev/#section",
     ]) {
       expect(() =>
         validateStackDeploymentConfig({
           ...basePrd,
           siteUrl: badSiteUrl,
         }),
-      ).toThrow('must strictly match "https://paper-sumo.kyosuke.dev"');
+      ).toThrow('must strictly match "https://ezumo.kyosuke.dev"');
     }
 
     // Conflicting deployWorker=false + pinnedVersionId fails closed
@@ -388,7 +388,7 @@ assets:
         workerName: "paper-sumo-prd",
         deployWorker: false,
         enableWorkersDevSubdomain: false,
-        customDomain: "paper-sumo.kyosuke.dev",
+        customDomain: "ezumo.kyosuke.dev",
         zoneName: "kyosuke.dev",
         enableAccessProtection: true,
         accessAllowedEmails: ["dev@example.com"],
@@ -402,7 +402,7 @@ assets:
         workerName: "paper-sumo-dev",
         deployWorker: false,
         enableWorkersDevSubdomain: true,
-        customDomain: "dev.paper-sumo.kyosuke.dev",
+        customDomain: "dev.ezumo.kyosuke.dev",
         zoneName: "kyosuke.dev",
         enableAccessProtection: true,
         accessAllowedEmails: ["dev@example.com"],
@@ -423,10 +423,10 @@ assets:
     expect(rl.expression).not.toContain('"/og/"');
     expect(rl.expression).toContain("not cf.client.bot");
 
-    const cacheRules = buildEdgeCacheRules("paper-sumo.kyosuke.dev");
+    const cacheRules = buildEdgeCacheRules("ezumo.kyosuke.dev");
     expect(cacheRules).toHaveLength(2);
     expect(cacheRules[0]?.ref).toBe("paper_sumo_cache_static_assets");
-    expect(cacheRules[0]?.expression).toContain('http.host eq "paper-sumo.kyosuke.dev"');
+    expect(cacheRules[0]?.expression).toContain('http.host eq "ezumo.kyosuke.dev"');
     expect(cacheRules[0]?.expression).toContain("/_next/static/");
     expect(cacheRules[0]?.expression).toContain('http.request.uri.path eq "/og-home.png"');
     expect(cacheRules[0]?.expression).toContain('starts_with(http.request.uri.path, "/og/")');
@@ -551,7 +551,7 @@ assets:
 
     expect(devConfig.workerName).toBe("paper-sumo-dev");
     expect(devConfig.d1DatabaseName).toBe("paper-sumo-dev-db");
-    expect(devConfig.customDomain).toBe("dev.paper-sumo.kyosuke.dev");
+    expect(devConfig.customDomain).toBe("dev.ezumo.kyosuke.dev");
     expect(devConfig.siteUrl).toBe(`https://${devConfig.customDomain}`);
     expect(devConfig.enableWorkersDevSubdomain).toBe(false);
     expect(devConfig.enableAccessProtection).toBe(true);
@@ -563,7 +563,7 @@ assets:
 
     expect(prdConfig.workerName).toBe("paper-sumo-prd");
     expect(prdConfig.d1DatabaseName).toBe("paper-sumo-prd-db");
-    expect(prdConfig.customDomain).toBe("paper-sumo.kyosuke.dev");
+    expect(prdConfig.customDomain).toBe("ezumo.kyosuke.dev");
     expect(prdConfig.siteUrl).toBe(`https://${prdConfig.customDomain}`);
     expect(prdConfig.enableWorkersDevSubdomain).toBe(false);
     expect(prdConfig.enableAccessProtection).toBe(false);

@@ -3,16 +3,16 @@
 # Shared `kyosuke.dev` Zone-level Rate Limiting / Edge Cache / Web Analytics
 # are managed centrally outside this stack to prevent single-ruleset-per-zone collisions.
 # `enableWorkersDevSubdomain: false` prevents bypassing Zone Rate Limiting and Cloudflare Access via `*.workers.dev`.
-# `enableAccessProtection: true` restricts `dev.paper-sumo.kyosuke.dev` with Cloudflare Access (Zero Trust).
+# `enableAccessProtection: true` restricts `dev.ezumo.kyosuke.dev` with Cloudflare Access (Zero Trust).
 # Allowed email addresses MUST ONLY be supplied via GitHub Environment secret `CLOUDFLARE_ACCESS_ALLOWED_EMAILS` (never committed here).
 config:
   paper-sumo-infra:environment: dev
   paper-sumo-infra:deployWorker: true
   paper-sumo-infra:workerName: paper-sumo-dev
   paper-sumo-infra:enableWorkersDevSubdomain: false
-  paper-sumo-infra:customDomain: dev.paper-sumo.kyosuke.dev
+  paper-sumo-infra:customDomain: dev.ezumo.kyosuke.dev
   paper-sumo-infra:zoneName: kyosuke.dev
-  paper-sumo-infra:siteUrl: https://dev.paper-sumo.kyosuke.dev
+  paper-sumo-infra:siteUrl: https://dev.ezumo.kyosuke.dev
   paper-sumo-infra:observabilityHeadSamplingRate: 1
   paper-sumo-infra:manageZoneSecurity: false
   paper-sumo-infra:enableEdgeCache: false

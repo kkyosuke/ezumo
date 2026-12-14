@@ -30,3 +30,4 @@
 9. **PR #10（3/4）**: ゼロ依存和風ペンタトニック Web Audio ループ BGM シーケンサー（ロビー/お絵描き/立ち合い→組み合い→サドンデス加速/勝利の 6 曲）・BGM/効果音の個別 `localStorage` 設定（`?` モーダル＋ヘッダー一括ミュート）・タブ非表示自動停止＆画面遷移オーナー保護
 10. **PR #11（4/4）**: お絵描きのリベンジ微調整（所有者セッション検証付き `/draw?base=<rikishiId>` ストローク引き継ぎ・`改` しこ名自動採番・インク上限超過ガード・S6 リザルト＆S7 マイ部屋「改良して出陣」導線・`/draw` `Vary: Cookie`）
 11. **PR #8（ブランディング刷新 `ezumo`）**: サービス名を `ezumo`（イラスト紙相撲）へ統一し、案 01（描きかけ力士＆えんぴつ）の純粋ベクター SVG アプリアイコン（`app/src/app/icon.svg`）・ヘッダーロゴ（`EzumoHeaderLogo`）・1280×720 リザルトカード PNG・挑戦状 QR カード・PWA/OGP/X 共有・ブランド SSOT（`app/src/lib/brand.ts`）を実装
+12. **ドメイン移行（`ezumo.kyosuke.dev`）**: `dev` / `prd` のカスタムドメインおよび `siteUrl` を `dev.ezumo.kyosuke.dev` / `ezumo.kyosuke.dev` へ移行（`Worker` / `D1Database` 名は既存データ保護のため維持）

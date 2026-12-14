@@ -1,6 +1,6 @@
 # デプロイとローカル検証手順（paper-sumo）
 
-状態: 実装済み（ローカル検証・ローカル D1 マイグレーション＆`workerd` Playwright E2E・Stryker Mutation Test・Node.js Pulumi モック＆ワークフロー契約検証済み / 実 Cloudflare アカウントへの `dev`・`prd` 初回 `pulumi up`、リモート D1 マイグレーション適用、実 Google OAuth クライアント連携は未検証）
+状態: 実装・本番公開済み（ローカル検証・Playwright E2E・Stryker・Node.js Pulumi モック検証、および実 Cloudflare `dev`/`prd` への `pulumi up`・リモート D1 マイグレーション適用済み / 実 Cloudflare Access 対話ログイン・実 Google OAuth 連携・`pinned_version_id` ロールバックは未検証）
 更新日: 2026-12-14
 
 ## 前提ツール
@@ -13,8 +13,8 @@
 
 | 環境 | Pulumi Stack / GitHub Environment | Worker 名 | D1 DB 名（既定） | 公開ドメイン | デプロイ契機 |
 | --- | --- | --- | --- | --- | --- |
-| 開発（dev） | `dev` | `paper-sumo-dev` | `paper-sumo-dev-db` | `https://dev.paper-sumo.kyosuke.dev` | `main` へのマージ（`push`）時に `.github/workflows/deploy-dev.yml` が自動実行（手動 `workflow_dispatch` も可） |
-| 本番（prd） | `prd` | `paper-sumo-prd` | `paper-sumo-prd-db` | `https://paper-sumo.kyosuke.dev` | `.github/workflows/deploy-prd.yml` を GitHub Actions から手動実行（`workflow_dispatch`、既定 `action: preview`） |
+| 開発（dev） | `dev` | `paper-sumo-dev` | `paper-sumo-dev-db` | `https://dev.ezumo.kyosuke.dev` | `main` へのマージ（`push`）時に `.github/workflows/deploy-dev.yml` が自動実行（手動 `workflow_dispatch` も可） |
+| 本番（prd） | `prd` | `paper-sumo-prd` | `paper-sumo-prd-db` | `https://ezumo.kyosuke.dev` | `.github/workflows/deploy-prd.yml` を GitHub Actions から手動実行（`workflow_dispatch`、既定 `action: preview`） |
 
 - PR 検証用の `.github/workflows/ci.yml` は秘密値および GitHub Environment を一切参照しない。
 - `Deploy Dev` / `Deploy Prd` はシークレットなしの再利用ワークフロー `.github/workflows/_verify.yml`（`refs/heads/main` 限定、`deploy_worker: false` と `pinned_version_id` の矛盾禁止、`app/`・`infra/` 全検証）を通過してから、`environment: dev` / `environment: prd` の `deploy` ジョブへ進む。
@@ -101,7 +101,7 @@
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`（または `R2_*`） | `dev` / `prd` | `s3://` または R2 HTTPS バックエンド利用時に必須 |
 | `GAME_ACTION_SECRET` | **`prd` 必須** / `dev` 任意 | 32 文字以上の非空白ランダム文字列（例: `openssl rand -hex 32`）。ページ限定 Server Action の `pageToken` 署名鍵。`dev` 未設定時は `random.RandomBytes` が暗号化 state へ永続自動生成 |
 | `BETTER_AUTH_SECRET` | **`prd` 必須** / `dev` 任意 | 32 文字以上の非空白ランダム文字列（`GAME_ACTION_SECRET` と別値）。Better Auth セッション署名鍵。`dev` 未設定時は `random.RandomBytes` が暗号化 state へ永続自動生成 |
-| `CLOUDFLARE_ACCESS_ALLOWED_EMAILS` | `dev` 必須 | `https://dev.paper-sumo.kyosuke.dev` 許可メールアドレス（カンマ区切り）。`pulumi.secret` + `additionalSecretOutputs: ["includes"]` で暗号化管理 |
+| `CLOUDFLARE_ACCESS_ALLOWED_EMAILS` | `dev` 必須 | `https://dev.ezumo.kyosuke.dev` 許可メールアドレス（カンマ区切り）。`pulumi.secret` + `additionalSecretOutputs: ["includes"]` で暗号化管理 |
 
 ### 任意 Secrets / Variables
 
@@ -126,7 +126,7 @@
 3. **`dev` 初回反映**: `main` マージまたは Actions → **Deploy Dev**（`action: up`）で、`dev` スタック自動作成 → D1 (`paper-sumo-dev-db`) 作成 → Cloudflare Access 保護作成 → Worker デプロイ → `apply-d1-migrations`（`0000` 適用）が完了する。
 4. **`prd` 初回反映**:
    - Actions → **Deploy Prd**（Branch: `main`）で `action: preview`・`create_stack_if_missing: true` を実行し差分を確認する。
-   - 差分に問題がなければ、まず `action: up`・`deploy_worker: false` で D1 (`paper-sumo-prd-db`、`protect: true`) 作成＋マイグレーション先行適用を行い、続いて `action: up`・`deploy_worker: true` で `https://paper-sumo.kyosuke.dev` を公開する。
+   - 差分に問題がなければ、まず `action: up`・`deploy_worker: false` で D1 (`paper-sumo-prd-db`、`protect: true`) 作成＋マイグレーション先行適用を行い、続いて `action: up`・`deploy_worker: true` で `https://ezumo.kyosuke.dev` を公開する。
 5. **通常リリース**: PR → CI 全通過＆サブエージェントレビュー承認 → `main` マージ（`dev` 自動反映・動作確認）→ **Deploy Prd**（`preview` 確認 → `up` 反映）。
 
 ## ロールバック手順
@@ -136,7 +136,6 @@
 
 ## 未検証事項
 
-- 実 Cloudflare アカウントへの `dev` / `prd` 初回 `pulumi up` およびリモート D1 マイグレーション適用
-- 実 Cloudflare Access 配下での `dev.paper-sumo.kyosuke.dev` ログイン疎通
+- 実 Cloudflare Access 配下での `dev.ezumo.kyosuke.dev` 対話ログイン疎通
 - 実 Google OAuth クライアントを設定した状態でのブラウザ間アカウント引き継ぎ
 - 実 Cloudflare 環境での `pinned_version_id` 即時ロールバック
