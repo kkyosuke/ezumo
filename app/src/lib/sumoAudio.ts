@@ -1,48 +1,99 @@
-const SOUND_PREF_KEY = "paper_sumo_sound_v1";
+export const SOUND_PREF_KEY = "paper_sumo_sound_v1";
+export const BGM_PREF_KEY = "paper_sumo_bgm_v1";
 
 type SumoSfxKind =
   "tick" | "classUp" | "taiko" | "hyoshigi" | "clash" | "win" | "kinboshi" | "lose";
 
 let sharedCtx: AudioContext | null = null;
-const listeners = new Set<() => void>();
+const soundListeners = new Set<() => void>();
+const bgmListeners = new Set<() => void>();
 
-export function readSoundEnabled(): boolean {
+export function isDocumentHidden(): boolean {
+  return typeof document !== "undefined" && Boolean(document.hidden);
+}
+
+export function disconnectNodesOnEnded(
+  source: AudioScheduledSourceNode,
+  nodes: readonly AudioNode[],
+): void {
+  source.addEventListener(
+    "ended",
+    () => {
+      for (const node of nodes) {
+        try {
+          node.disconnect();
+        } catch {
+          // Ignore double-disconnect errors on closed audio graphs
+        }
+      }
+    },
+    { once: true },
+  );
+}
+
+function readBooleanPref(key: string): boolean {
   if (typeof window === "undefined") {
     return true;
   }
   try {
-    const stored = window.localStorage.getItem(SOUND_PREF_KEY);
+    const stored = window.localStorage.getItem(key);
     return stored === null ? true : stored === "1";
   } catch {
     return true;
   }
 }
 
-export function writeSoundEnabled(enabled: boolean): void {
+function writeBooleanPref(key: string, enabled: boolean): void {
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(SOUND_PREF_KEY, enabled ? "1" : "0");
+      window.localStorage.setItem(key, enabled ? "1" : "0");
     } catch {
       // Ignore private-mode storage errors
     }
   }
+}
+
+export function readSoundEnabled(): boolean {
+  return readBooleanPref(SOUND_PREF_KEY);
+}
+
+export function writeSoundEnabled(enabled: boolean): void {
+  writeBooleanPref(SOUND_PREF_KEY, enabled);
   if (!enabled && sharedCtx && sharedCtx.state === "running") {
     void sharedCtx.suspend().catch(() => {});
   }
-  for (const listener of listeners) {
+  for (const listener of soundListeners) {
     listener();
   }
 }
 
 export function subscribeSoundPref(listener: () => void): () => void {
-  listeners.add(listener);
+  soundListeners.add(listener);
   return () => {
-    listeners.delete(listener);
+    soundListeners.delete(listener);
+  };
+}
+
+export function readBgmEnabled(): boolean {
+  return readBooleanPref(BGM_PREF_KEY);
+}
+
+export function writeBgmEnabled(enabled: boolean): void {
+  writeBooleanPref(BGM_PREF_KEY, enabled);
+  for (const listener of bgmListeners) {
+    listener();
+  }
+}
+
+export function subscribeBgmPref(listener: () => void): () => void {
+  bgmListeners.add(listener);
+  return () => {
+    bgmListeners.delete(listener);
   };
 }
 
 function getAudioContext(): AudioContext | null {
-  if (typeof window === "undefined" || typeof document === "undefined" || document.hidden) {
+  if (typeof window === "undefined" || isDocumentHidden()) {
     return null;
   }
   if (!readSoundEnabled()) {
@@ -54,13 +105,17 @@ function getAudioContext(): AudioContext | null {
   if (!AudioCtx) {
     return null;
   }
-  if (!sharedCtx || sharedCtx.state === "closed") {
-    sharedCtx = new AudioCtx();
+  try {
+    if (!sharedCtx || sharedCtx.state === "closed") {
+      sharedCtx = new AudioCtx();
+    }
+    if (sharedCtx.state === "suspended") {
+      void sharedCtx.resume().catch(() => {});
+    }
+    return sharedCtx;
+  } catch {
+    return null;
   }
-  if (sharedCtx.state === "suspended") {
-    void sharedCtx.resume().catch(() => {});
-  }
-  return sharedCtx;
 }
 
 function scheduleTone(
@@ -87,14 +142,7 @@ function scheduleTone(
 
   osc.connect(gain);
   gain.connect(ctx.destination);
-  osc.addEventListener(
-    "ended",
-    () => {
-      osc.disconnect();
-      gain.disconnect();
-    },
-    { once: true },
-  );
+  disconnectNodesOnEnded(osc, [osc, gain]);
   osc.start(now);
   osc.stop(now + options.duration + 0.02);
 }

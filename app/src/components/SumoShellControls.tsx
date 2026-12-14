@@ -6,16 +6,20 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { BRAND_HELP_TITLE } from "@/lib/brand";
 import {
   playSumoSfx,
+  readBgmEnabled,
   readSoundEnabled,
+  subscribeBgmPref,
   subscribeSoundPref,
+  writeBgmEnabled,
   writeSoundEnabled,
 } from "@/lib/sumoAudio";
+import { unlockSumoBgmFromUserGesture } from "@/lib/sumoBgm";
 import { SumoDialog } from "./SumoDialog";
 import styles from "./SumoShellControls.module.css";
 
 export const BEYA_READ_EVENT = "paper-sumo:beya-read";
 
-function getServerSoundSnapshot(): boolean {
+function getServerAudioSnapshot(): boolean {
   return true;
 }
 
@@ -26,8 +30,10 @@ export function SumoShellControls() {
   const soundEnabled = useSyncExternalStore(
     subscribeSoundPref,
     readSoundEnabled,
-    getServerSoundSnapshot,
+    getServerAudioSnapshot,
   );
+  const bgmEnabled = useSyncExternalStore(subscribeBgmPref, readBgmEnabled, getServerAudioSnapshot);
+  const anyAudioEnabled = soundEnabled || bgmEnabled;
 
   // Lazily fetch unread offline defense count without blocking SSR or minting guest cookies
   useEffect(() => {
@@ -79,7 +85,28 @@ export function SumoShellControls() {
     };
   }, [pathname]);
 
-  const toggleSound = () => {
+  const toggleAllAudio = () => {
+    const next = !anyAudioEnabled;
+    writeSoundEnabled(next);
+    writeBgmEnabled(next);
+    if (next) {
+      unlockSumoBgmFromUserGesture();
+      playSumoSfx("tick");
+    }
+  };
+
+  const toggleBgm = () => {
+    const next = !bgmEnabled;
+    writeBgmEnabled(next);
+    if (next) {
+      unlockSumoBgmFromUserGesture();
+    }
+    if (soundEnabled) {
+      playSumoSfx("tick");
+    }
+  };
+
+  const toggleSfx = () => {
     const next = !soundEnabled;
     writeSoundEnabled(next);
     if (next) {
@@ -107,11 +134,13 @@ export function SumoShellControls() {
       <button
         type="button"
         className={styles.iconBtn}
-        onClick={toggleSound}
-        aria-pressed={soundEnabled}
-        aria-label={soundEnabled ? "効果音をオフにする" : "効果音をオンにする"}
+        onClick={toggleAllAudio}
+        aria-pressed={anyAudioEnabled}
+        aria-label={anyAudioEnabled ? "BGMと効果音をオフにする" : "BGMと効果音をオンにする"}
+        data-sumo-audio-toggle="true"
+        data-testid="header-audio-btn"
       >
-        {soundEnabled ? "音ON" : "音OFF"}
+        {anyAudioEnabled ? "音ON" : "音OFF"}
       </button>
       <button
         type="button"
@@ -123,6 +152,31 @@ export function SumoShellControls() {
       </button>
 
       <SumoDialog open={helpOpen} title={BRAND_HELP_TITLE} onClose={() => setHelpOpen(false)}>
+        <div className={styles.helpSection}>
+          <h3 className={styles.helpHeading}>サウンド設定（BGM・効果音）</h3>
+          <div className={styles.audioToggleRow}>
+            <button
+              type="button"
+              className={`${styles.audioToggleBtn} ${bgmEnabled ? styles.audioToggleBtnOn : ""}`}
+              onClick={toggleBgm}
+              aria-pressed={bgmEnabled}
+              data-sumo-audio-toggle="true"
+              data-testid="bgm-toggle-btn"
+            >
+              和風BGM：{bgmEnabled ? "ON" : "OFF"}
+            </button>
+            <button
+              type="button"
+              className={`${styles.audioToggleBtn} ${soundEnabled ? styles.audioToggleBtnOn : ""}`}
+              onClick={toggleSfx}
+              aria-pressed={soundEnabled}
+              data-sumo-audio-toggle="true"
+              data-testid="sfx-toggle-btn"
+            >
+              効果音：{soundEnabled ? "ON" : "OFF"}
+            </button>
+          </div>
+        </div>
         <div className={styles.helpSection}>
           <h3 className={styles.helpHeading}>1. 描いた形とインク量で強さが決まる</h3>
           <ul className={styles.helpList}>

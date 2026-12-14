@@ -64,3 +64,26 @@
   font-size: 0.875rem;
   color: var(--sumo-ink);
 }
+
+.audioToggleRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.audioToggleBtn {
+  min-height: var(--sumo-touch-min);
+  padding: 6px 8px;
+  background-color: var(--sumo-paper);
+  color: var(--sumo-ink);
+  border: var(--sumo-soft-border);
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.audioToggleBtnOn {
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border-color: var(--sumo-ink);
+}
