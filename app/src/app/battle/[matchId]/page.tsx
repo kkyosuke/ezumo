@@ -1,12 +1,15 @@
-import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { RikishiPreview } from "@/components/RikishiPreview";
+import { nextStreakMatchAction } from "@/app/actions";
 import { SumoShell } from "@/components/SumoShell";
-import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
+import { BattleArena } from "@/features/battle/BattleArena";
+import { DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
+import { issuePageActionToken } from "@/server/actionToken";
+import { getActiveSessionFromHeaders } from "@/server/auth";
 import { createAppDatabase } from "@/server/db";
 import { getServerRuntimeEnv } from "@/server/env";
-import { getMatchById } from "@/server/sumo/service";
-import styles from "./battle-preview.module.css";
+import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
+import { getMatchViewContext } from "@/server/sumo/service";
 
 export const dynamic = "force-dynamic";
 
@@ -23,54 +26,35 @@ export default async function BattlePage({
   if (!env.db) {
     notFound();
   }
-  const match = await getMatchById(createAppDatabase(env.db), matchId);
-  if (!match) {
+
+  const headerStore = await headers();
+  const origin = resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
+  const sessionLookup = await getActiveSessionFromHeaders(headerStore);
+  const viewerUserId = sessionLookup.session?.userId ?? null;
+
+  const view = await getMatchViewContext(createAppDatabase(env.db), matchId, viewerUserId);
+  if (!view) {
     notFound();
   }
 
-  const eastWon = match.winnerSide === "east";
+  const pageToken = view.canContinueStreak
+    ? await issuePageActionToken({
+        scope: "battle",
+        pagePath: `/battle/${matchId}`,
+        origin,
+      })
+    : "";
 
   return (
     <SumoShell>
-      <section className={styles.panel} aria-label="取組結果プレビュー">
-        <div className={styles.banner}>
-          <span className={styles.classBadge}>{WEIGHT_CLASS_META[match.weightClass].label}</span>
-          <h1 className={styles.title} data-testid="battle-kimarite">
-            {match.isKinboshi ? "★ 金星獲得！ " : ""}
-            {eastWon ? "東（あなた）の勝ち！" : "西（相手）の勝ち！"}
-          </h1>
-          <p className={styles.kimarite}>
-            決まり手：{match.kimarite}（{(match.durationMs / 1000).toFixed(1)}秒 /{" "}
-            {match.replay.frames.length}フレーム）
-          </p>
-        </div>
-
-        <div className={styles.fighters}>
-          <div className={styles.fighter}>
-            <RikishiPreview strokes={match.east.strokes} size={96} label={match.east.name} />
-            <strong>東：{match.east.name}</strong>
-          </div>
-          <strong aria-hidden="true">VS</strong>
-          <div className={styles.fighter}>
-            <RikishiPreview
-              strokes={match.west.strokes}
-              size={96}
-              label={match.west.name}
-              mirrorX
-            />
-            <strong>西：{match.west.name}</strong>
-          </div>
-        </div>
-
-        <div className={styles.actions}>
-          <Link href="/draw?mode=streak" prefetch={false} className={styles.primaryBtn}>
-            もう一度描く
-          </Link>
-          <Link href="/" prefetch={false} className={styles.secondaryBtn}>
-            番付トップへ
-          </Link>
-        </div>
-      </section>
+      <BattleArena
+        key={view.match.id}
+        match={view.match}
+        canContinueStreak={view.canContinueStreak}
+        pageToken={pageToken}
+        siteOrigin={origin}
+        onNextStreak={nextStreakMatchAction}
+      />
     </SumoShell>
   );
 }

@@ -176,8 +176,10 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
 
     // Wait for Server Action to run Matter.js on worker + write D1 + redirect to /battle/mt_*
     await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+    await expect(page.getByTestId("battle-stage-canvas")).toBeVisible();
+    await expect(page.getByTestId("battle-east-name")).toHaveText("テスト乃山");
+    await page.getByTestId("skip-battle-btn").click();
     await expect(page.getByTestId("battle-kimarite")).toBeVisible();
-    await expect(page.getByText("東：テスト乃山")).toBeVisible();
 
     // Anonymous Better Auth session cookie must now be set as HttpOnly
     const cookies = await context.cookies();
