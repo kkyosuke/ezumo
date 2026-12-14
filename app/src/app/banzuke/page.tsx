@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { SumoShell } from "@/components/SumoShell";
 import { BanzukeScreen } from "@/features/lobby/BanzukeScreen";
+import { BRAND_NAME, formatBrandPageTitle } from "@/lib/brand";
 import { isWeightClass } from "@/lib/inkPhysics";
 import { OG_HEIGHT, OG_WIDTH } from "@/lib/ogRaster";
 import { buildHomeOgImageUrl, buildPublicUrl, DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
@@ -19,6 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
     env.betterAuthUrl ?? resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
   const ogImageUrl = buildHomeOgImageUrl(origin);
   const title = "番付表・金星殿堂";
+  const brandedTitle = formatBrandPageTitle(title);
   const description =
     "軽量級・中量級・ヘビー級の連勝横綱と、無敗横綱を撃破した金星の歴史をチェックして1タップ挑戦！";
 
@@ -26,24 +28,24 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     openGraph: {
-      title: `${title} | イラスト相撲`,
+      title: brandedTitle,
       description,
       url: buildPublicUrl("/banzuke", origin),
       type: "website",
       locale: "ja_JP",
-      siteName: "イラスト相撲",
+      siteName: BRAND_NAME,
       images: [
         {
           url: ogImageUrl,
           width: OG_WIDTH,
           height: OG_HEIGHT,
-          alt: "イラスト相撲 番付表・金星殿堂",
+          alt: `${BRAND_NAME} ${title}`,
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${title} | イラスト相撲`,
+      title: brandedTitle,
       description,
       images: [ogImageUrl],
     },

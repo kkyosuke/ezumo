@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { BRAND_HELP_TITLE } from "@/lib/brand";
 import {
   playSumoSfx,
   readBgmEnabled,
@@ -150,7 +151,7 @@ export function SumoShellControls() {
         ?
       </button>
 
-      <SumoDialog open={helpOpen} title="イラスト相撲の遊び方" onClose={() => setHelpOpen(false)}>
+      <SumoDialog open={helpOpen} title={BRAND_HELP_TITLE} onClose={() => setHelpOpen(false)}>
         <div className={styles.helpSection}>
           <h3 className={styles.helpHeading}>サウンド設定（BGM・効果音）</h3>
           <div className={styles.audioToggleRow}>

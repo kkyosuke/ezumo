@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BRAND_HASHTAGS } from "./brand";
 import { buildSumoShareText } from "./resultCard";
 import { buildChallengeUrl, buildXShareIntentUrl, computeXWeightedLength } from "./siteUrl";
 import type { MatchDetailDto } from "./types";
@@ -110,12 +111,13 @@ describe("resultCard share copy", () => {
     const intentUrl = buildXShareIntentUrl({
       text: buildSumoShareText(match),
       url: `${challengeUrl}?session=secret_token`,
-      hashtags: ["イラスト相撲"],
+      hashtags: BRAND_HASHTAGS,
     });
     const parsed = new URL(intentUrl);
     expect(parsed.origin).toBe("https://x.com");
     expect(parsed.pathname).toBe("/intent/post");
     expect(parsed.searchParams.get("url")).toBe("https://sumo.example.com/c/rk_east_1");
+    expect(parsed.searchParams.get("hashtags")).toBe("ezumo");
     expect(intentUrl).not.toContain("secret_token");
   });
 });

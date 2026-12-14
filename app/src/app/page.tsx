@@ -2,6 +2,12 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { SumoShell } from "@/components/SumoShell";
 import { LobbyScreen } from "@/features/lobby/LobbyScreen";
+import {
+  BRAND_DESCRIPTION,
+  BRAND_MANIFEST_NAME,
+  BRAND_NAME,
+  BRAND_TITLE_DEFAULT,
+} from "@/lib/brand";
 import { isWeightClass } from "@/lib/inkPhysics";
 import { OG_HEIGHT, OG_WIDTH } from "@/lib/ogRaster";
 import { buildHomeOgImageUrl, buildPublicUrl, DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
@@ -18,31 +24,28 @@ export async function generateMetadata(): Promise<Metadata> {
   const origin =
     env.betterAuthUrl ?? resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
   const ogImageUrl = buildHomeOgImageUrl(origin);
-  const title = "イラスト相撲 | 描いた絵がそのまま物理で戦う紙相撲";
-  const description =
-    "指でイラストを描くだけでそのまま物理演算で戦うスマホ向け非同期相撲ゲーム。ログイン不要・10秒で土俵入り、横綱を倒して金星を刻め！";
 
   return {
     openGraph: {
-      title,
-      description,
+      title: BRAND_TITLE_DEFAULT,
+      description: BRAND_DESCRIPTION,
       url: buildPublicUrl("/", origin),
       type: "website",
       locale: "ja_JP",
-      siteName: "イラスト相撲",
+      siteName: BRAND_NAME,
       images: [
         {
           url: ogImageUrl,
           width: OG_WIDTH,
           height: OG_HEIGHT,
-          alt: "イラスト相撲 — 描いた絵がそのまま物理で戦う紙相撲",
+          alt: BRAND_MANIFEST_NAME,
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title,
-      description,
+      title: BRAND_TITLE_DEFAULT,
+      description: BRAND_DESCRIPTION,
       images: [ogImageUrl],
     },
   };

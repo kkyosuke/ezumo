@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BRAND_DOWNLOAD_PREFIX, BRAND_NAME, BRAND_STAMP_CHAR, BRAND_SUBTITLE } from "@/lib/brand";
 import { triggerBlobDownload } from "@/lib/browserDownload";
 import { buildQrSvgPath, encodeQrCode, type QrMatrix, renderQrToCanvas } from "@/lib/qrCode";
 import { normalizePublicUrl } from "@/lib/siteUrl";
@@ -52,11 +53,11 @@ async function renderChallengeQrCardPng(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = '900 24px "Hiragino Mincho ProN", "Yu Mincho", serif';
-  ctx.fillText("紙", 51, 48);
+  ctx.fillText(BRAND_STAMP_CHAR, 51, 48);
 
   ctx.textAlign = "left";
   ctx.font = '900 26px "Hiragino Mincho ProN", "Yu Mincho", serif';
-  ctx.fillText("イラスト相撲 · 挑戦状QR", 86, 48);
+  ctx.fillText(`${BRAND_NAME}（${BRAND_SUBTITLE}）· 挑戦状QR`, 86, 48, width - 116);
 
   const qrSize = 360;
   const qrX = (width - qrSize) / 2;
@@ -181,7 +182,10 @@ export function ChallengeQrDialog({
         });
         return;
       }
-      triggerBlobDownload(blob, `paper-sumo-qr-${sanitizeFilenameSegment(rikishiId)}.png`);
+      triggerBlobDownload(
+        blob,
+        `${BRAND_DOWNLOAD_PREFIX}-qr-${sanitizeFilenameSegment(rikishiId)}.png`,
+      );
       playSumoSfx("tick");
       setAsyncState({
         key: startedKey,

@@ -54,14 +54,14 @@ describe("siteUrl", () => {
     const intent = buildXShareIntentUrl({
       text: "決まり手：押し出し！",
       url: "https://paper-sumo.kyosuke.dev/c/rikishi_123?session=leak#hash",
-      hashtags: ["#イラスト相撲", "紙相撲"],
+      hashtags: ["#ezumo", "イラスト紙相撲"],
     });
     const parsed = new URL(intent);
     expect(parsed.origin).toBe("https://x.com");
     expect(parsed.pathname).toBe("/intent/post");
     expect(parsed.searchParams.get("url")).toBe("https://paper-sumo.kyosuke.dev/c/rikishi_123");
     expect(parsed.searchParams.get("text")).toBe("決まり手：押し出し！");
-    expect(parsed.searchParams.get("hashtags")).toBe("イラスト相撲,紙相撲");
+    expect(parsed.searchParams.get("hashtags")).toBe("ezumo,イラスト紙相撲");
 
     const emptyTagsIntent = buildXShareIntentUrl({
       text: "勝利",

@@ -1,41 +1,45 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import {
+  BRAND_DESCRIPTION,
+  BRAND_MANIFEST_NAME,
+  BRAND_NAME,
+  BRAND_TITLE_DEFAULT,
+  BRAND_TITLE_TEMPLATE,
+} from "@/lib/brand";
 import { OG_HEIGHT, OG_WIDTH } from "@/lib/ogRaster";
 import { resolveSiteOrigin } from "@/lib/siteUrl";
 import "@/styles/tokens.css";
 import "@/styles/globals.css";
 
 const DEFAULT_METADATA_ORIGIN = "https://paper-sumo.kyosuke.dev";
-const DEFAULT_TITLE = "イラスト相撲 | 描いた絵がそのまま物理で戦う紙相撲";
-const DEFAULT_DESCRIPTION =
-  "指でイラストを描くだけでそのまま物理演算で戦うスマホ向け非同期相撲ゲーム。ログイン不要・10秒で土俵入り、横綱を倒して金星を刻め！";
 
 export const metadata: Metadata = {
   metadataBase: new URL(resolveSiteOrigin() ?? DEFAULT_METADATA_ORIGIN),
   title: {
-    default: DEFAULT_TITLE,
-    template: "%s | イラスト相撲",
+    default: BRAND_TITLE_DEFAULT,
+    template: BRAND_TITLE_TEMPLATE,
   },
-  description: DEFAULT_DESCRIPTION,
+  description: BRAND_DESCRIPTION,
   openGraph: {
-    title: DEFAULT_TITLE,
-    description: DEFAULT_DESCRIPTION,
+    title: BRAND_TITLE_DEFAULT,
+    description: BRAND_DESCRIPTION,
     type: "website",
     locale: "ja_JP",
-    siteName: "イラスト相撲",
+    siteName: BRAND_NAME,
     images: [
       {
         url: "/og-home.png",
         width: OG_WIDTH,
         height: OG_HEIGHT,
-        alt: "イラスト相撲 — 描いた絵がそのまま物理で戦う紙相撲",
+        alt: BRAND_MANIFEST_NAME,
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: DEFAULT_TITLE,
-    description: DEFAULT_DESCRIPTION,
+    title: BRAND_TITLE_DEFAULT,
+    description: BRAND_DESCRIPTION,
     images: ["/og-home.png"],
   },
 };

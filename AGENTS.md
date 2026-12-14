@@ -1,6 +1,6 @@
-# AI開発の入口（paper-sumo）
+# AI開発の入口（paper-sumo / ezumo）
 
-本リポジトリは「指で描いたイラストがそのまま 2D 物理演算で戦う」スマホ向け非同期相撲ゲーム『イラスト相撲』を Cloudflare Workers + D1 上に構築する。技術基盤・テスト責務分離・セキュリティ境界は `gutara`（Next.js 16 + React 19 + Bun 1.4.5 + Drizzle/D1 + Better Auth + OpenNext + Pulumi）を踏襲する。
+本リポジトリは「指で描いたイラストがそのまま 2D 物理演算で戦う」スマホ向け非同期イラスト紙相撲ゲーム『ezumo』を Cloudflare Workers + D1 上に構築する。技術基盤・テスト責務分離・セキュリティ境界は `gutara`（Next.js 16 + React 19 + Bun 1.4.5 + Drizzle/D1 + Better Auth + OpenNext + Pulumi）を踏襲する。
 
 ## 配置ルール
 

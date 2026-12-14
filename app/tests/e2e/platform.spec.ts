@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test.describe("platform core on local workerd preview + D1", () => {
   test("renders SP 9:16 home screen with security headers and U1 readability/sizing", async ({
     page,
+    request,
   }) => {
     await page.setViewportSize({ width: 360, height: 667 });
     const response = await page.goto("/");
@@ -13,6 +14,10 @@ test.describe("platform core on local workerd preview + D1", () => {
     expect(response?.headers()["permissions-policy"]).toContain("camera=()");
     expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
 
+    await expect(page).toHaveTitle(/ezumo/);
+    const brandLink = page.getByRole("link", { name: "ezumo（イラスト紙相撲）トップへ" });
+    await expect(brandLink).toBeVisible();
+    await expect(brandLink.locator("svg")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: /力士を描いて勝ち抜き場所へ/ })).toBeVisible();
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
@@ -34,6 +39,13 @@ test.describe("platform core on local workerd preview + D1", () => {
     ).toBe(true);
     expect(ogHomeBytes.readUInt32BE(16)).toBe(1200);
     expect(ogHomeBytes.readUInt32BE(20)).toBe(630);
+
+    const iconRes = await request.get("/icon.svg");
+    expect(iconRes.status()).toBe(200);
+    expect(iconRes.headers()["content-type"]).toContain("image/svg+xml");
+    const iconSvg = await iconRes.text();
+    expect(iconSvg).toContain('viewBox="0 0 128 128"');
+    expect(iconSvg).toContain("#f5b82e");
 
     const layoutCheck = await page.evaluate(() => {
       const noHorizontalOverflow =

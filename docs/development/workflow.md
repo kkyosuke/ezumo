@@ -4,7 +4,7 @@
 
 ## 基本方針
 
-`kkyosuke/games`（gutara）の技術基盤・品質規約・CI/CD・Pulumi 運用方針を踏襲し、「指で描いたイラストがそのまま 2D 物理演算で戦う」スマホ向け 9:16 非同期相撲ゲーム『イラスト相撲』を開発・保守する。
+`kkyosuke/games`（gutara）の技術基盤・品質規約・CI/CD・Pulumi 運用方針を踏襲し、「指で描いたイラストがそのまま 2D 物理演算で戦う」スマホ向け 9:16 非同期イラスト紙相撲ゲーム『ezumo』を開発・保守する。
 
 - 配置は `docs/`（文書・ADR）・`app/`（Next.js 16 + React 19 + Drizzle/D1 + Matter.js + Better Auth + OpenNext）・`infra/`（Pulumi `@pulumi/cloudflare`）に分離し、ルートに `package.json` やアプリを展開しない。
 - `app/` と `infra/` で各 `package.json`・`bun.lock` を持ち、Bun `1.4.5` 内蔵機能（`bun fmt` / `bun check` / `bun test` / `bun audit`）を優先する。不足要件のみ `oxlint`・Playwright・Stryker を使用する。

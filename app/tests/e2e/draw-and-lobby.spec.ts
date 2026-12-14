@@ -89,7 +89,9 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
 
     // Open "?" help modal, verify U1 & individual BGM/SE toggle persistence across reload
     await page.getByRole("button", { name: "遊び方を見る" }).click();
-    await expect(page.getByRole("dialog", { name: "イラスト相撲の遊び方" })).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: "ezumo（イラスト紙相撲）の遊び方" }),
+    ).toBeVisible();
     await assertU1Viewport(page);
 
     const bgmBtn = page.getByTestId("bgm-toggle-btn");
@@ -124,7 +126,9 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     await expect(bgmBtn).toHaveText("和風BGM：OFF");
     await expect(sfxBtn).toHaveText("効果音：OFF");
     await page.getByRole("button", { name: "閉じる" }).click();
-    await expect(page.getByRole("dialog", { name: "イラスト相撲の遊び方" })).toBeHidden();
+    await expect(
+      page.getByRole("dialog", { name: "ezumo（イラスト紙相撲）の遊び方" }),
+    ).toBeHidden();
 
     await headerAudioBtn.click();
     await expect(headerAudioBtn).toHaveText("音ON");

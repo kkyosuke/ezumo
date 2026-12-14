@@ -4,6 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { anonymous } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
+import { BRAND_NAME } from "@/lib/brand";
 import { normalizeHttpOrigin } from "@/lib/siteUrl";
 import { AUTH_BASE_PATH } from "./authRoutePolicy";
 import { type AppDatabase, authSchema, createAppDatabase } from "./db";
@@ -66,7 +67,7 @@ export function createAuth(options: CreateAuthOptions) {
   });
 
   return betterAuth({
-    appName: "イラスト相撲",
+    appName: BRAND_NAME,
     baseURL: normalizedBaseUrl,
     basePath: AUTH_BASE_PATH,
     secret: options.secret,

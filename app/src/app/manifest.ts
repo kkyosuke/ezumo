@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
+import { BRAND_DESCRIPTION, BRAND_MANIFEST_NAME, BRAND_NAME } from "@/lib/brand";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "イラスト相撲 — 描いた絵がそのまま物理で戦う",
-    short_name: "イラスト相撲",
-    description:
-      "指で描いたイラストがそのまま 2D 物理演算で戦うスマホ向け非同期相撲ゲーム。ログイン不要で 10 秒土俵入り！",
+    name: BRAND_MANIFEST_NAME,
+    short_name: BRAND_NAME,
+    description: BRAND_DESCRIPTION,
     start_url: "/",
     display: "standalone",
     orientation: "portrait",

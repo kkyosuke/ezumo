@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BRAND_NAME, BRAND_SUBTITLE } from "@/lib/brand";
+import { EzumoHeaderLogo } from "./EzumoBrandMark";
 import styles from "./SumoShell.module.css";
 import { SumoShellControls } from "./SumoShellControls";
 
@@ -13,11 +15,13 @@ export function SumoShell({ headerActions, children }: SumoShellProps) {
     <div className={styles.viewport}>
       <div className={styles.frame}>
         <header className={styles.header}>
-          <Link href="/" prefetch={false} className={styles.brand}>
-            <span className={styles.stamp} aria-hidden="true">
-              紙
-            </span>
-            <span>イラスト相撲</span>
+          <Link
+            href="/"
+            prefetch={false}
+            className={styles.brand}
+            aria-label={`${BRAND_NAME}（${BRAND_SUBTITLE}）トップへ`}
+          >
+            <EzumoHeaderLogo className={styles.brandLogo} />
           </Link>
           <div className={styles.actions}>
             {headerActions}
