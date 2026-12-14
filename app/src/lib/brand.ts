@@ -67,8 +67,32 @@ export const EZUMO_WORDMARK_GLYPHS: readonly WordmarkGlyphSpec[] = [
 ];
 
 export const EZUMO_WORDMARK_RAW_WIDTH = 233;
-export const EZUMO_WORDMARK_WITH_PENCIL_WIDTH = 255;
+export const EZUMO_WORDMARK_WITH_PENCIL_WIDTH = 260;
+
+/**
+ * Shared Concept 01 ("描きかけ力士＆えんぴつ") stroke paths in 128x128 emblem coordinate space,
+ * referenced by both React SVG (EzumoBrandMark) and 1280x720 Canvas (resultCard) to prevent drift.
+ */
+export const EZUMO_EMBLEM_PATHS = {
+  dohyoFill: "M18 93 C28 80 86 79 100 92 C108 99 93 110 58 110 C28 110 11 102 18 93 Z",
+  dohyoOutline: "M16 95 C30 82 86 83 102 94 C107 101 88 109 56 108 C27 107 12 101 16 95",
+  mawashiFill: "M36 74 Q55 81 73 73 L71 84 Q55 91 37 83 Z",
+  topknot: "M47 36 C46 28 53 26 58 28 C63 30 61 36 58 37",
+  head: "M42 46 C41 37 49 34 55 34 C63 34 69 39 68 47 C68 54 62 59 54 59 C45 59 41 53 42 46 Z",
+  hairline: "M43 43 C47 36 63 36 67 43",
+  brows: "M47 45 L53 47.5 M63 45 L58 47.5",
+  mouth: "M52 55 Q55.5 53 59 55.5",
+  bodyAndArms:
+    "M42 54 C30 57 22 65 25 70 C28 73 34 69 37 68 L35 83 C30 88 28 96 31 99 L41 99 C42 94 45 90 49 88 L59 88 C63 90 65 95 67 99 L77 98 C79 93 76 86 71 82 L71 67 C76 67 80 63 83 59",
+  mawashiOutline: "M35 74 Q54 81 71 74 M36 82 Q54 89 71 82 M49 81 L51 89 L58 89 L60 81",
+  rightShoulderToPencil: "M67 54 C73 55 78 56 82 59",
+  sparkles: "M23 30 L27 36 M30 28 L20 35",
+} as const;
 
 export function formatBrandPageTitle(pageTitle: string): string {
   return `${pageTitle} | ${BRAND_NAME}`;
+}
+
+export function formatBrandHashtagText(): string {
+  return BRAND_HASHTAGS.map((tag) => `#${tag.replace(/^#+/, "")}`).join(" ");
 }

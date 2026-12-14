@@ -88,10 +88,14 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
       // 2. Player B (fresh unauthenticated context) opens S8 /c/<rikishiAId>
       const s8Res = await pageB.goto(challengePath);
       expect(s8Res?.status()).toBe(200);
-      await expect(pageB).toHaveTitle(/防衛テスト丸/);
+      await expect(pageB).toHaveTitle(/防衛テスト丸.*\|\s*ezumo$/);
       await expect(pageB.getByTestId("challenge-target-name")).toHaveText("防衛テスト丸");
       const ogUrl = await pageB.locator('meta[property="og:url"]').getAttribute("content");
       expect(ogUrl).toBe(`http://127.0.0.1:8788${challengePath}`);
+      const ogSiteName = await pageB
+        .locator('meta[property="og:site_name"]')
+        .getAttribute("content");
+      expect(ogSiteName).toBe("ezumo");
       await assertU1Viewport(pageB);
       const ctaBox = await pageB.getByTestId("challenge-accept-cta").boundingBox();
       expect(ctaBox?.height ?? 0).toBeGreaterThanOrEqual(64);

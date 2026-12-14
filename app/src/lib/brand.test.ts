@@ -12,9 +12,11 @@ import {
   BRAND_SUBTITLE,
   BRAND_TITLE_DEFAULT,
   BRAND_TITLE_TEMPLATE,
+  EZUMO_EMBLEM_PATHS,
   EZUMO_WORDMARK_GLYPHS,
   EZUMO_WORDMARK_RAW_WIDTH,
   EZUMO_WORDMARK_WITH_PENCIL_WIDTH,
+  formatBrandHashtagText,
   formatBrandPageTitle,
 } from "./brand";
 
@@ -33,11 +35,12 @@ describe("ezumo brand SSOT and Concept 01 SVG icon contract", () => {
     expect(BRAND_DESCRIPTION).toContain(BRAND_NAME);
     expect(BRAND_HELP_TITLE).toContain(BRAND_NAME);
     expect(BRAND_HASHTAGS).toEqual(["ezumo"]);
+    expect(formatBrandHashtagText()).toBe("#ezumo");
     expect(BRAND_DOWNLOAD_PREFIX).toBe("ezumo");
     expect(formatBrandPageTitle("番付表")).toBe("番付表 | ezumo");
   });
 
-  test("keeps hand-drawn wordmark glyph geometry aligned with BRAND_NAME", () => {
+  test("keeps hand-drawn wordmark and emblem path geometry aligned with BRAND_NAME", () => {
     expect(EZUMO_WORDMARK_GLYPHS.map((g) => g.char).join("")).toBe(BRAND_NAME);
     let cursorX = 0;
     for (const glyph of EZUMO_WORDMARK_GLYPHS) {
@@ -47,7 +50,10 @@ describe("ezumo brand SSOT and Concept 01 SVG icon contract", () => {
       cursorX += glyph.width;
     }
     expect(cursorX).toBe(EZUMO_WORDMARK_RAW_WIDTH);
-    expect(EZUMO_WORDMARK_WITH_PENCIL_WIDTH).toBeGreaterThan(EZUMO_WORDMARK_RAW_WIDTH);
+    expect(EZUMO_WORDMARK_WITH_PENCIL_WIDTH).toBeGreaterThanOrEqual(259);
+    for (const pathD of Object.values(EZUMO_EMBLEM_PATHS)) {
+      expect(pathD.trim().startsWith("M")).toBe(true);
+    }
   });
 
   test("ships Concept 01 app/src/app/icon.svg as a clean, XSS-free 128x128 SVG", () => {
@@ -58,11 +64,14 @@ describe("ezumo brand SSOT and Concept 01 SVG icon contract", () => {
     expect(svg).toContain("#f5b82e");
     expect(svg).toContain("#c62828");
     expect(svg).toContain(`>${BRAND_STAMP_CHAR}</text>`);
-    // No clipPath ID reuse or unsafe embedded scripting/external links
+    // No clipPath ID reuse or unsafe embedded scripting/external references
     expect(svg).not.toMatch(/<script/i);
     expect(svg).not.toMatch(/<foreignObject/i);
     expect(svg).not.toMatch(/on[a-z]+\s*=/i);
     expect(svg).not.toMatch(/javascript:/i);
     expect(svg).not.toMatch(/<clipPath/i);
+    expect(svg).not.toMatch(/\b(?:xlink:)?href\s*=/i);
+    expect(svg).not.toMatch(/<image\b/i);
+    expect(svg).not.toMatch(/<use\b/i);
   });
 });

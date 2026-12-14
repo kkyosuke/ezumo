@@ -1,4 +1,4 @@
-# Non-secret prd stack configuration for paper-sumo (イラスト相撲).
+# Non-secret prd stack configuration for paper-sumo (ezumo / イラスト紙相撲).
 # Secrets (such as CLOUDFLARE_API_TOKEN / PULUMI_CONFIG_PASSPHRASE / GAME_ACTION_SECRET / BETTER_AUTH_SECRET / CLOUDFLARE_BILLING_ALERT_EMAILS)
 # MUST NOT be stored here in plaintext.
 # `kyosuke.dev` is a shared Cloudflare Zone whose single zone-level Rate Limiting (`http_ratelimit`),

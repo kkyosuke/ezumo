@@ -1,4 +1,4 @@
-# Non-secret dev stack configuration for paper-sumo (イラスト相撲).
+# Non-secret dev stack configuration for paper-sumo (ezumo / イラスト紙相撲).
 # Secrets (such as CLOUDFLARE_API_TOKEN / PULUMI_CONFIG_PASSPHRASE) MUST NOT be stored here in plaintext.
 # Shared `kyosuke.dev` Zone-level Rate Limiting / Edge Cache / Web Analytics
 # are managed centrally outside this stack to prevent single-ruleset-per-zone collisions.

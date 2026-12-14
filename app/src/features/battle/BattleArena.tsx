@@ -8,7 +8,7 @@ import {
   interpolateReplayFrame,
   renderBattleStageFrame,
 } from "@/lib/battleStageCanvas";
-import { BRAND_DOWNLOAD_PREFIX, BRAND_HASHTAGS, BRAND_NAME } from "@/lib/brand";
+import { BRAND_DOWNLOAD_PREFIX, BRAND_HASHTAGS, formatBrandHashtagText } from "@/lib/brand";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import { buildSumoShareText, renderResultCardPng } from "@/lib/resultCard";
 import { buildChallengeUrl, buildXShareIntentUrl } from "@/lib/siteUrl";
@@ -454,7 +454,7 @@ export function BattleArena({
           try {
             await navigator.share({
               files: [pngFile],
-              text: `${shareText} #${BRAND_NAME}`,
+              text: `${shareText} ${formatBrandHashtagText()}`,
               url: challengeUrl,
             });
             announceStatus("共有シートを開きました");

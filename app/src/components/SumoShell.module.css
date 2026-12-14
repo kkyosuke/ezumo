@@ -37,10 +37,6 @@
   min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
   flex-shrink: 1;
-  font-family: var(--sumo-font-display);
-  font-size: 1.125rem;
-  font-weight: 800;
-  color: var(--sumo-ink);
 }
 
 .brandLogo {

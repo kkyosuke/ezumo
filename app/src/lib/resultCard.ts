@@ -2,6 +2,7 @@ import {
   BRAND_NAME,
   BRAND_STAMP_CHAR,
   BRAND_SUBTITLE,
+  EZUMO_EMBLEM_PATHS,
   EZUMO_WORDMARK_GLYPHS,
   EZUMO_WORDMARK_RAW_WIDTH,
 } from "./brand";
@@ -140,9 +141,7 @@ function drawResultCardBrandHeader(ctx: CanvasRenderingContext2D): void {
     ctx.lineWidth = 3.2;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.stroke(
-      new Path2D("M16 95 C30 82 86 83 102 94 C107 101 88 109 56 108 C27 107 12 101 16 95"),
-    );
+    ctx.stroke(new Path2D(EZUMO_EMBLEM_PATHS.dohyoOutline));
 
     // Offset red crayon mawashi fill
     ctx.fillStyle = "#e03a3a";
@@ -176,28 +175,26 @@ function drawResultCardBrandHeader(ctx: CanvasRenderingContext2D): void {
     ctx.lineWidth = 3.8;
     ctx.stroke();
 
-    // Hairline, face, body, and pencil
+    // Hairline, face, body, and pencil (shared SSOT paths from brand.ts)
     ctx.lineWidth = 4.5;
-    ctx.stroke(new Path2D("M43 43 C47 36 63 36 67 43"));
+    ctx.stroke(new Path2D(EZUMO_EMBLEM_PATHS.hairline));
     ctx.lineWidth = 2.5;
-    ctx.stroke(new Path2D("M47 45 L53 47.5 M63 45 L58 47.5"));
+    ctx.stroke(new Path2D(EZUMO_EMBLEM_PATHS.brows));
     ctx.fillStyle = "#1f1916";
     ctx.beginPath();
     ctx.arc(50, 50.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
     ctx.arc(60.5, 50.5, 2.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.lineWidth = 2.3;
-    ctx.stroke(new Path2D("M52 55 Q55.5 53 59 55.5"));
+    ctx.stroke(new Path2D(EZUMO_EMBLEM_PATHS.mouth));
     ctx.lineWidth = 4;
-    ctx.stroke(
-      new Path2D(
-        "M42 54 C30 57 22 65 25 70 C28 73 34 69 37 68 L35 83 C30 88 28 96 31 99 L41 99 C42 94 45 90 49 88 L59 88 C63 90 65 95 67 99 L77 98 C79 93 76 86 71 82 L71 67 C76 67 80 63 83 59",
-      ),
-    );
+    ctx.stroke(new Path2D(EZUMO_EMBLEM_PATHS.bodyAndArms));
     ctx.lineWidth = 3.2;
-    ctx.stroke(new Path2D("M35 74 Q54 81 71 74 M36 82 Q54 89 71 82 M49 81 L51 89 L58 89 L60 81"));
+    ctx.stroke(new Path2D(EZUMO_EMBLEM_PATHS.mawashiOutline));
     ctx.lineWidth = 3.8;
-    ctx.stroke(new Path2D("M67 54 C73 55 78 56 82 59"));
+    ctx.stroke(new Path2D(EZUMO_EMBLEM_PATHS.rightShoulderToPencil));
     drawMiniYellowPencil(ctx, 82, 59, 0.8);
     ctx.restore();
   }
@@ -386,6 +383,7 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
     `${BRAND_SUBTITLE}「${BRAND_NAME}」 — 指で描いた絵がそのまま物理演算で戦う！ 1タップで挑戦しよう`,
     width / 2,
     height - 56,
+    width - 96,
   );
 
   return new Promise<Blob | null>((resolve) => {

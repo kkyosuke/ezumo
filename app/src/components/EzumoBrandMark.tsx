@@ -1,5 +1,6 @@
 import {
   BRAND_STAMP_CHAR,
+  EZUMO_EMBLEM_PATHS,
   EZUMO_WORDMARK_GLYPHS,
   EZUMO_WORDMARK_RAW_WIDTH,
   EZUMO_WORDMARK_WITH_PENCIL_WIDTH,
@@ -17,7 +18,7 @@ interface EzumoHeaderLogoProps {
 export function EzumoHeaderLogo({ className }: EzumoHeaderLogoProps) {
   const wmScale = 0.42;
   const wmX = 50;
-  const stampX = Math.round(wmX + EZUMO_WORDMARK_WITH_PENCIL_WIDTH * wmScale + 6);
+  const stampX = Math.round(wmX + EZUMO_WORDMARK_WITH_PENCIL_WIDTH * wmScale + 4);
   const stampSize = 20;
   const totalWidth = stampX + stampSize + 4;
 
@@ -43,27 +44,23 @@ export function EzumoHeaderLogo({ className }: EzumoHeaderLogoProps) {
           strokeDasharray="14 3 40 3"
         />
         <g transform="translate(-4, 2)">
+          <path d={EZUMO_EMBLEM_PATHS.dohyoFill} fill="#e5cc94" opacity="0.9" />
           <path
-            d="M18 93 C28 80 86 79 100 92 C108 99 93 110 58 110 C28 110 11 102 18 93 Z"
-            fill="#e5cc94"
-            opacity="0.9"
-          />
-          <path
-            d="M16 95 C30 82 86 83 102 94 C107 101 88 109 56 108 C27 107 12 101 16 95"
+            d={EZUMO_EMBLEM_PATHS.dohyoOutline}
             fill="none"
             stroke="#1f1916"
             strokeWidth="3.2"
             strokeLinecap="round"
           />
           <path
-            d="M36 74 Q55 81 73 73 L71 84 Q55 91 37 83 Z"
+            d={EZUMO_EMBLEM_PATHS.mawashiFill}
             fill="#e03a3a"
             opacity="0.88"
             transform="translate(2, 1.5)"
           />
-          <path d="M47 36 C46 28 53 26 58 28 C63 30 61 36 58 37" fill="#1f1916" />
+          <path d={EZUMO_EMBLEM_PATHS.topknot} fill="#1f1916" />
           <path
-            d="M42 46 C41 37 49 34 55 34 C63 34 69 39 68 47 C68 54 62 59 54 59 C45 59 41 53 42 46 Z"
+            d={EZUMO_EMBLEM_PATHS.head}
             fill="#fffdf8"
             stroke="#1f1916"
             strokeWidth="3.8"
@@ -71,14 +68,14 @@ export function EzumoHeaderLogo({ className }: EzumoHeaderLogoProps) {
             strokeLinejoin="round"
           />
           <path
-            d="M43 43 C47 36 63 36 67 43"
+            d={EZUMO_EMBLEM_PATHS.hairline}
             fill="none"
             stroke="#1f1916"
             strokeWidth="4.5"
             strokeLinecap="round"
           />
           <path
-            d="M47 45 L53 47.5 M63 45 L58 47.5"
+            d={EZUMO_EMBLEM_PATHS.brows}
             stroke="#1f1916"
             strokeWidth="2.5"
             strokeLinecap="round"
@@ -86,14 +83,14 @@ export function EzumoHeaderLogo({ className }: EzumoHeaderLogoProps) {
           <circle cx="50" cy="50.5" r="2.2" fill="#1f1916" />
           <circle cx="60.5" cy="50.5" r="2.2" fill="#1f1916" />
           <path
-            d="M52 55 Q55.5 53 59 55.5"
+            d={EZUMO_EMBLEM_PATHS.mouth}
             fill="none"
             stroke="#1f1916"
             strokeWidth="2.3"
             strokeLinecap="round"
           />
           <path
-            d="M42 54 C30 57 22 65 25 70 C28 73 34 69 37 68 L35 83 C30 88 28 96 31 99 L41 99 C42 94 45 90 49 88 L59 88 C63 90 65 95 67 99 L77 98 C79 93 76 86 71 82 L71 67 C76 67 80 63 83 59"
+            d={EZUMO_EMBLEM_PATHS.bodyAndArms}
             fill="none"
             stroke="#1f1916"
             strokeWidth="4"
@@ -101,7 +98,7 @@ export function EzumoHeaderLogo({ className }: EzumoHeaderLogoProps) {
             strokeLinejoin="round"
           />
           <path
-            d="M35 74 Q54 81 71 74 M36 82 Q54 89 71 82 M49 81 L51 89 L58 89 L60 81"
+            d={EZUMO_EMBLEM_PATHS.mawashiOutline}
             fill="none"
             stroke="#1f1916"
             strokeWidth="3.2"
@@ -109,7 +106,7 @@ export function EzumoHeaderLogo({ className }: EzumoHeaderLogoProps) {
             strokeLinejoin="round"
           />
           <path
-            d="M67 54 C73 55 78 56 82 59"
+            d={EZUMO_EMBLEM_PATHS.rightShoulderToPencil}
             fill="none"
             stroke="#1f1916"
             strokeWidth="3.8"
@@ -153,7 +150,7 @@ export function EzumoHeaderLogo({ className }: EzumoHeaderLogoProps) {
             />
           </g>
           <path
-            d="M23 30 L27 36 M30 28 L20 35"
+            d={EZUMO_EMBLEM_PATHS.sparkles}
             stroke="#e5a000"
             strokeWidth="2.6"
             strokeLinecap="round"
