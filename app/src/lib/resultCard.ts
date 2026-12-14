@@ -146,7 +146,7 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
 
     ctx.fillStyle = "#1f1916";
     ctx.font = '900 30px "Hiragino Mincho ProN", "Yu Mincho", serif';
-    ctx.fillText(rikishi.name, x + cardW / 2, cardY + 314);
+    ctx.fillText(rikishi.name, x + cardW / 2, cardY + 314, cardW - 24);
 
     ctx.fillStyle = "#544a42";
     ctx.font = '700 20px "Hiragino Sans", sans-serif';
@@ -154,7 +154,7 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
       rikishi.currentStreak > 1
         ? `作: ${rikishi.authorName} · ${rikishi.currentStreak}連勝中`
         : `作: ${rikishi.authorName} · 勝率${rikishi.winRate}%`;
-    ctx.fillText(sub, x + cardW / 2, cardY + 350);
+    ctx.fillText(sub, x + cardW / 2, cardY + 350, cardW - 24);
     ctx.restore();
   };
 
@@ -174,9 +174,9 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
   ctx.font = '900 22px "Hiragino Sans", sans-serif';
   ctx.fillText("決まり手", width / 2, cardY + 144);
   ctx.font = '900 50px "Hiragino Mincho ProN", "Yu Mincho", serif';
-  ctx.fillText(match.kimarite, width / 2, cardY + 202);
+  ctx.fillText(match.kimarite, width / 2, cardY + 202, 276);
   ctx.font = '800 20px "Hiragino Sans", sans-serif';
-  ctx.fillText(`取組時間 ${(match.durationMs / 1000).toFixed(1)}秒`, width / 2, cardY + 242);
+  ctx.fillText(`取組時間 ${(match.durationMs / 1000).toFixed(1)}秒`, width / 2, cardY + 242, 276);
   ctx.restore();
 
   // Footer

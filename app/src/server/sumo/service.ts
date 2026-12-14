@@ -249,13 +249,23 @@ export async function getMatchViewContext(
     return null;
   }
 
-  const canContinueStreak = Boolean(
+  let canContinueStreak = Boolean(
     viewerUserId &&
     row.winnerSide === "east" &&
     row.challengerUserId === viewerUserId &&
     eastRow.userId === viewerUserId &&
     eastRow.currentStreak > 0,
   );
+
+  if (canContinueStreak) {
+    const latestRows = await db
+      .select({ id: matches.id })
+      .from(matches)
+      .where(eq(matches.challengerId, row.challengerId))
+      .orderBy(desc(matches.createdAt), desc(matches.id))
+      .limit(1);
+    canContinueStreak = latestRows[0]?.id === row.id;
+  }
 
   return {
     match: {

@@ -60,6 +60,21 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+function openXIntentSafely(url: string): boolean {
+  try {
+    return window.open(url, "_blank", "noopener,noreferrer") !== null;
+  } catch {
+    return false;
+  }
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function BattleArena({
   match,
   canContinueStreak,
@@ -80,13 +95,15 @@ export function BattleArena({
   const [replayPaused, setReplayPaused] = useState(false);
   const [clockSec, setClockSec] = useState("0.0");
   const [activePhase, setActivePhase] = useState<BattlePhase>(1);
-  const [stageDims, setStageDims] = useState({ width: 320, height: 240 });
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [exportingGif, setExportingGif] = useState(false);
   const [sharingX, setSharingX] = useState(false);
   const [nextLoading, setNextLoading] = useState(false);
 
+  // Refs decoupled from React state so mobile URL-bar/orientation resizes never reset playback
+  const stageDimsRef = useRef({ width: 320, height: 240 });
+  const repaintStaticRef = useRef<(() => void) | null>(null);
   const cheersRef = useRef<InternalCheer[]>([]);
   const lastClashAudioMsRef = useRef(-1000);
   const cutinPlayedRef = useRef(false);
@@ -125,22 +142,30 @@ export function BattleArena({
     };
   }, [viewMode, match]);
 
-  // Measure responsive stage canvas without layout shift
+  // Measure responsive stage canvas into ref (never restarts rAF playback on viewport resize)
   useEffect(() => {
     const el = stageWrapRef.current;
     if (!el) {
       return;
     }
-    const updateDims = () => {
+    const syncDims = () => {
       const rect = el.getBoundingClientRect();
       const w = Math.max(200, Math.floor(rect.width));
       const h = Math.max(140, Math.floor(rect.height));
-      setStageDims((prev) =>
-        prev.width === w && prev.height === h ? prev : { width: w, height: h },
-      );
+      if (stageDimsRef.current.width === w && stageDimsRef.current.height === h) {
+        return;
+      }
+      stageDimsRef.current = { width: w, height: h };
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      repaintStaticRef.current?.();
     };
-    updateDims();
-    const observer = new ResizeObserver(updateDims);
+    syncDims();
+    const observer = new ResizeObserver(syncDims);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -155,22 +180,26 @@ export function BattleArena({
     if (!canvas) {
       return;
     }
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(stageDims.width * dpr);
-    canvas.height = Math.round(stageDims.height * dpr);
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       return;
     }
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotion = prefersReducedMotion();
     const drawFrame = (
       tMs: number,
-      kimariteStamp: {
-        readonly progress: number;
-      } | null,
+      kimariteStamp: { readonly progress: number } | null,
       dtSec: number,
     ) => {
+      const { width, height } = stageDimsRef.current;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const targetW = Math.round(width * dpr);
+      const targetH = Math.round(height * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
       // Advance optional cheer confetti
       const nextCheers: InternalCheer[] = [];
       const renderCheers: CheerParticle[] = [];
@@ -196,7 +225,7 @@ export function BattleArena({
 
       const interp = interpolateReplayFrame(match.replay.frames, tMs);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      renderBattleStageFrame(ctx, stageDims.width, stageDims.height, {
+      renderBattleStageFrame(ctx, width, height, {
         match,
         frame: interp,
         reducedMotion,
@@ -223,12 +252,19 @@ export function BattleArena({
       return interp;
     };
 
-    // Static final render when S6 replay is paused or reduced-motion prefers still result
-    if (viewMode === "result" && (replayPaused || reducedMotion)) {
-      drawFrame(endMs, { progress: 1 }, 0);
-      return;
+    // Static final render when S6 replay is paused
+    if (viewMode === "result" && replayPaused) {
+      const paintStatic = () => {
+        drawFrame(endMs, { progress: 1 }, 0);
+      };
+      repaintStaticRef.current = paintStatic;
+      paintStatic();
+      return () => {
+        repaintStaticRef.current = null;
+      };
     }
 
+    repaintStaticRef.current = null;
     let rafId: number | null = null;
     let lastNow = performance.now();
     let simMs = viewMode === "playing" ? 0 : Math.max(0, endMs - REPLAY_CLIP_MS);
@@ -276,6 +312,10 @@ export function BattleArena({
           const progress = Math.min(1, cutinElapsedMs / 420);
           drawFrame(endMs, { progress }, dtSec);
           if (cutinElapsedMs >= CUTIN_HOLD_MS) {
+            // Respect prefers-reduced-motion by starting S6 replay paused (user can opt in via 再生)
+            if (reducedMotion) {
+              setReplayPaused(true);
+            }
             setViewMode("result");
             return;
           }
@@ -326,10 +366,14 @@ export function BattleArena({
         cancelAnimationFrame(rafId);
       }
     };
-  }, [match, endMs, viewMode, replayPaused, stageDims]);
+  }, [match, endMs, viewMode, replayPaused]);
 
   const handleCheer = () => {
     playSumoSfx("tick");
+    if (prefersReducedMotion()) {
+      announceStatus("どすこい！力士に応援が届きました");
+      return;
+    }
     const { stageWidth, dohyoY } = match.replay;
     const burst: InternalCheer[] = [];
     for (let i = 0; i < 12; i += 1) {
@@ -353,6 +397,9 @@ export function BattleArena({
   const handleSkipToResult = () => {
     playSumoSfx(match.isKinboshi ? "kinboshi" : match.winnerSide === "east" ? "win" : "lose");
     setClockSec((endMs / 1000).toFixed(1));
+    if (prefersReducedMotion()) {
+      setReplayPaused(true);
+    }
     setViewMode("result");
   };
 
@@ -421,15 +468,19 @@ export function BattleArena({
       if (pngBlob) {
         triggerBlobDownload(pngBlob, `paper-sumo-card-${match.id}.png`);
       }
-      const popup = window.open(xIntentUrl, "_blank", "noopener,noreferrer");
-      if (popup) {
+      const opened = openXIntentSafely(xIntentUrl);
+      if (opened) {
         announceStatus("リザルト画像保存＆X投稿画面を開きました");
       } else {
         announceStatus("リザルト画像を保存しました（X投稿画面を開いて添付できます）");
       }
     } catch {
-      window.open(xIntentUrl, "_blank", "noopener,noreferrer");
-      announceStatus("X投稿画面を開きました");
+      const opened = openXIntentSafely(xIntentUrl);
+      announceStatus(
+        opened
+          ? "X投稿画面を開きました"
+          : "ポップアップがブロックされました。挑戦状URLをコピーして共有してください",
+      );
     } finally {
       setSharingX(false);
     }
@@ -482,6 +533,12 @@ export function BattleArena({
 
   return (
     <section className={styles.root} aria-label="オート取組と結果">
+      {viewMode === "playing" ? (
+        <h1 className={styles.srOnly}>
+          {match.east.name} 対 {match.west.name} の取組
+        </h1>
+      ) : null}
+
       <div className={styles.hud}>
         <div className={styles.versusRow}>
           <div className={styles.sideEast}>

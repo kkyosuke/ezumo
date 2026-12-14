@@ -138,7 +138,7 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
     await page.getByTestId("copy-challenge-btn").click();
     await expect(page.getByTestId("battle-status-toast")).toContainText("挑戦状URL");
 
-    // Direct URL visit from a fresh unauthenticated guest context: replay works, NO streak continue button
+    // Direct URL visit from a fresh unauthenticated guest context: replay works, NO streak continue button, ZERO cookies minted
     const guestContext = await browser.newContext({ viewport: { width: 360, height: 667 } });
     try {
       const guestPage = await guestContext.newPage();
@@ -147,6 +147,7 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
       await guestPage.getByTestId("skip-battle-btn").click();
       await expect(guestPage.getByTestId("battle-kimarite")).toBeVisible();
       await expect(guestPage.getByTestId("next-streak-btn")).toHaveCount(0);
+      expect(await guestContext.cookies()).toHaveLength(0);
     } finally {
       await guestContext.close();
     }
@@ -157,12 +158,13 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
   }) => {
     await page.setViewportSize({ width: 360, height: 667 });
 
-    // Wide low-CoG pyramid vs mid-weight NPC; retry up to 4 quick draws if physics favors West
+    // Wide low-CoG base vs real top-heavy lightweight NPC (npc_light_stick = 棒人間ノ海)
     let wonFirstMatch = false;
     let firstMatchUrl = "";
 
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      await page.goto("/draw?mode=challenge&target=npc_light_2");
+      await page.goto("/draw?mode=challenge&target=npc_light_stick");
+      await expect(page.getByTestId("draw-mode-caption")).toContainText("棒人間ノ海");
       const canvas = page.getByTestId("draw-canvas");
       const box = await canvas.boundingBox();
       expect(box).not.toBeNull();
@@ -178,6 +180,7 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
       await page.getByTestId("draw-complete-btn").click();
       await page.getByTestId("start-battle-btn").click();
       await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+      await expect(page.getByTestId("battle-west-name")).toHaveText("棒人間ノ海");
       await page.getByTestId("skip-battle-btn").click();
       if ((await page.getByTestId("next-streak-btn").count()) > 0) {
         wonFirstMatch = true;
