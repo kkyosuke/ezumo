@@ -55,7 +55,7 @@
   - 拒否: `POST /api/auth/sign-in/anonymous` の直接呼び出しは `403`（匿名ユーザー作成はページ限定 Server Action `enterAndBattleAction` 経由のみ）、許可リスト外パスは `404`、未許可メソッドは `405`。
 - **キャッシュと Cookie 属性**:
   - セッション Cookie は HttpOnly・`SameSite=Lax`（HTTPS オリジンでは `Secure` 有効）。
-  - `/draw`・`/battle/:matchId`・`/my-beya`・`/api/:path*` は `Cache-Control: private, no-store, max-age=0`（および `/battle/:matchId`・`/my-beya`・`/api/me/beya` に `Vary: Cookie`）を付与し、ユーザー固有情報や署名 `pageToken` が共有キャッシュへ漏れないようにする。
+  - `/draw`・`/battle/:matchId`・`/my-beya`・`/api/:path*` は `Cache-Control: private, no-store, max-age=0`（および `/draw`・`/battle/:matchId`・`/my-beya`・`/api/me/beya` に `Vary: Cookie`）を付与し、ユーザー固有情報や署名 `pageToken` が共有キャッシュへ漏れないようにする。
 - **D1 制約と金星 CAS**:
   - D1 の対話的トランザクションは使わず（Better Auth adapter も `transaction: false`）、横綱初撃破の「金星」刻印は条件付き UPDATE（`first_defeated_by_match_id IS NULL`）の CAS で競合時の二重刻印を防ぐ。
 
