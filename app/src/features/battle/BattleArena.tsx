@@ -9,6 +9,7 @@ import {
   interpolateReplayFrame,
   renderBattleStageFrame,
 } from "@/lib/battleStageCanvas";
+import { triggerBlobDownload } from "@/lib/browserDownload";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import { buildSumoShareText, renderResultCardPng } from "@/lib/resultCard";
 import { buildChallengeUrl, buildXShareIntentUrl } from "@/lib/siteUrl";
@@ -48,18 +49,6 @@ const CUTIN_HOLD_MS = 900;
 const REPLAY_CLIP_MS = 3000;
 const REPLAY_RATE = 0.62;
 const REPLAY_STAMP_HOLD_MS = 1100;
-
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.style.display = "none";
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
 
 function openXIntentSafely(url: string): boolean {
   try {

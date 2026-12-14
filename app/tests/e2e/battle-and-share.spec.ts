@@ -123,10 +123,11 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
     expect(parsedIntent.searchParams.get("url")).toMatch(/\/c\/rk_/);
     expect(intentUrl).not.toContain("session");
 
-    // Open Challenge QR modal on S6 result, verify scannable SVG QR & downloadable PNG card
+    // Open Challenge QR modal on S6 result, verify scannable SVG QR, U1 layout, & downloadable PNG card
     await page.getByTestId("open-qr-btn").click();
     const qrSvg = page.getByTestId("challenge-qr-svg");
     await expect(qrSvg).toBeVisible();
+    await assertU1Viewport(page);
     const qrPathD = await qrSvg.locator("path").getAttribute("d");
     expect(qrPathD?.length ?? 0).toBeGreaterThan(80);
     const [qrPngDownload] = await Promise.all([

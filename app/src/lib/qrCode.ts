@@ -676,7 +676,9 @@ export function buildQrSvgPath(
 }
 
 /**
- * Renders a QR matrix onto a Canvas 2D context snapped to integer pixels for crisp scanning.
+ * Renders a QR matrix onto a Canvas 2D context using uniform integer module pixel widths
+ * (centered inside the light quiet zone) so dark/light modules stay strictly 1:1 with zero gap collapse.
+ * Defaults to an ISO/IEC 18004 Section 6.3.3 compliant 4-module quiet zone.
  */
 export function renderQrToCanvas(
   ctx: CanvasRenderingContext2D,
@@ -690,7 +692,7 @@ export function renderQrToCanvas(
     readonly quietZoneModules?: number;
   },
 ): void {
-  const qz = Math.max(0, Math.floor(options?.quietZoneModules ?? 2));
+  const qz = Math.max(0, Math.floor(options?.quietZoneModules ?? 4));
   const totalModules = matrix.size + qz * 2;
   const darkColor = options?.darkColor ?? "#1f1916";
   const lightColor = options?.lightColor ?? "#ffffff";
@@ -698,25 +700,54 @@ export function renderQrToCanvas(
   ctx.save();
   ctx.fillStyle = lightColor;
   ctx.fillRect(x, y, sizePx, sizePx);
-
-  const cell = sizePx / totalModules;
   ctx.fillStyle = darkColor;
-  for (let r = 0; r < matrix.size; r += 1) {
-    let c = 0;
-    while (c < matrix.size) {
-      if (!matrix.modules[r * matrix.size + c]) {
-        c += 1;
-        continue;
+
+  if (sizePx >= totalModules) {
+    const modulePx = Math.floor(sizePx / totalModules);
+    const drawnSpan = modulePx * totalModules;
+    const offsetX = x + Math.floor((sizePx - drawnSpan) / 2);
+    const offsetY = y + Math.floor((sizePx - drawnSpan) / 2);
+    for (let r = 0; r < matrix.size; r += 1) {
+      let c = 0;
+      while (c < matrix.size) {
+        if (!matrix.modules[r * matrix.size + c]) {
+          c += 1;
+          continue;
+        }
+        const start = c;
+        while (c < matrix.size && matrix.modules[r * matrix.size + c]) {
+          c += 1;
+        }
+        ctx.fillRect(
+          offsetX + (start + qz) * modulePx,
+          offsetY + (r + qz) * modulePx,
+          (c - start) * modulePx,
+          modulePx,
+        );
       }
-      const start = c;
-      while (c < matrix.size && matrix.modules[r * matrix.size + c]) {
-        c += 1;
+    }
+  } else {
+    // Sub-pixel fallback only when target box is smaller than total module count
+    const cell = sizePx / totalModules;
+    for (let r = 0; r < matrix.size; r += 1) {
+      let c = 0;
+      while (c < matrix.size) {
+        if (!matrix.modules[r * matrix.size + c]) {
+          c += 1;
+          continue;
+        }
+        const start = c;
+        while (c < matrix.size && matrix.modules[r * matrix.size + c]) {
+          c += 1;
+        }
+        const rx = Math.round(x + (start + qz) * cell);
+        const ry = Math.round(y + (r + qz) * cell);
+        const rx2 = Math.round(x + (c + qz) * cell);
+        const ry2 = Math.round(y + (r + 1 + qz) * cell);
+        if (rx2 > rx && ry2 > ry) {
+          ctx.fillRect(rx, ry, rx2 - rx, ry2 - ry);
+        }
       }
-      const rx = Math.floor(x + (start + qz) * cell);
-      const ry = Math.floor(y + (r + qz) * cell);
-      const rx2 = Math.ceil(x + (c + qz) * cell);
-      const ry2 = Math.ceil(y + (r + 1 + qz) * cell);
-      ctx.fillRect(rx, ry, Math.max(1, rx2 - rx), Math.max(1, ry2 - ry));
     }
   }
   ctx.restore();

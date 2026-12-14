@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { buildQrSvgPath, encodeQrCode, type QrMatrix } from "./qrCode";
+import { buildQrSvgPath, encodeQrCode, type QrMatrix, renderQrToCanvas } from "./qrCode";
 
 /**
  * Independent ISO/IEC 18004 verifier & decoder used in unit tests to mathematically prove
- * that every QR matrix produced by `encodeQrCode` has valid finder/timing/format/version bits,
- * zero Reed-Solomon error syndromes across all blocks, and decodes back to the exact input string.
+ * that every QR matrix produced by `encodeQrCode` has valid finder/separator/timing/alignment/
+ * format/version bits, zero Reed-Solomon error syndromes across all blocks, and decodes back
+ * to the exact input string.
  */
 const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);
@@ -87,8 +88,54 @@ function verifyAndDecodeQr(qr: QrMatrix): string {
 
   const get = (r: number, c: number): number => (modules[r * size + c] ? 1 : 0);
 
+  // Verify 3 finder patterns (7x7) + 1-module white separator
+  for (const [top, left] of [
+    [0, 0],
+    [0, size - 7],
+    [size - 7, 0],
+  ] as const) {
+    for (let dy = -1; dy <= 7; dy += 1) {
+      for (let dx = -1; dx <= 7; dx += 1) {
+        const r = top + dy;
+        const c = left + dx;
+        if (r < 0 || c < 0 || r >= size || c >= size) continue;
+        const dist = Math.max(Math.abs(dy - 3), Math.abs(dx - 3));
+        expect(get(r, c)).toBe(dist !== 2 && dist !== 4 ? 1 : 0);
+      }
+    }
+  }
+
+  // Verify timing patterns (row 6 and col 6 between separators)
+  for (let i = 8; i < size - 8; i += 1) {
+    const expected = i % 2 === 0 ? 1 : 0;
+    expect(get(6, i)).toBe(expected);
+    expect(get(i, 6)).toBe(expected);
+  }
+
   // Verify dark module
   expect(get(size - 8, 8)).toBe(1);
+
+  // Verify alignment patterns (5x5)
+  const centers = ALIGNMENT_CENTERS[version] ?? [];
+  for (let iy = 0; iy < centers.length; iy += 1) {
+    for (let ix = 0; ix < centers.length; ix += 1) {
+      if (
+        (iy === 0 && ix === 0) ||
+        (iy === 0 && ix === centers.length - 1) ||
+        (iy === centers.length - 1 && ix === 0)
+      ) {
+        continue;
+      }
+      const cy = centers[iy]!;
+      const cx = centers[ix]!;
+      for (let dy = -2; dy <= 2; dy += 1) {
+        for (let dx = -2; dx <= 2; dx += 1) {
+          const dist = Math.max(Math.abs(dy), Math.abs(dx));
+          expect(get(cy + dy, cx + dx)).toBe(dist !== 1 ? 1 : 0);
+        }
+      }
+    }
+  }
 
   // Verify both copies of 15-bit format information match and satisfy BCH(15,5)
   let fmtA = 0;
@@ -149,7 +196,6 @@ function verifyAndDecodeQr(qr: QrMatrix): string {
     isFunc[6 * size + i] = 1;
     isFunc[i * size + 6] = 1;
   }
-  const centers = ALIGNMENT_CENTERS[version] ?? [];
   for (let iy = 0; iy < centers.length; iy += 1) {
     for (let ix = 0; ix < centers.length; ix += 1) {
       if (
@@ -255,17 +301,59 @@ function verifyAndDecodeQr(qr: QrMatrix): string {
   return new TextDecoder().decode(payload);
 }
 
+function rasterizeRenderQrToCanvas(
+  qr: QrMatrix,
+  sizePx: number,
+  quietZoneModules?: number,
+): Uint8Array {
+  const pixels = new Uint8Array(sizePx * sizePx);
+  let fillStyle = "#ffffff";
+  const mockCtx = {
+    get fillStyle() {
+      return fillStyle;
+    },
+    set fillStyle(val: string) {
+      fillStyle = val;
+    },
+    save() {},
+    restore() {},
+    fillRect(rx: number, ry: number, rw: number, rh: number) {
+      const bit = fillStyle === "#ffffff" ? 0 : 1;
+      for (let py = Math.max(0, ry); py < Math.min(sizePx, ry + rh); py += 1) {
+        for (let px = Math.max(0, rx); px < Math.min(sizePx, rx + rw); px += 1) {
+          pixels[py * sizePx + px] = bit;
+        }
+      }
+    },
+  } as unknown as CanvasRenderingContext2D;
+
+  renderQrToCanvas(
+    mockCtx,
+    qr,
+    0,
+    0,
+    sizePx,
+    quietZoneModules !== undefined ? { quietZoneModules } : undefined,
+  );
+  return pixels;
+}
+
 describe("ISO/IEC 18004 QR Code encoder (qrCode.ts)", () => {
-  test("round-trip decodes with zero RS syndromes across Versions 1, 2, 3, 4, 5, 7, 8, and 10", () => {
+  test("round-trip decodes with valid function patterns and zero RS syndromes across ALL Versions 1..10 and byte boundaries", () => {
     const payloads = [
-      { text: "https://a.jp", expectedVersion: 1 },
+      { text: "a".repeat(14), expectedVersion: 1 }, // V1 max capacity (14 bytes)
+      { text: "a".repeat(15), expectedVersion: 2 }, // V2 min (15 bytes)
+      { text: "https://a.example.jp/12", expectedVersion: 2 },
       { text: "https://paper-sumo.kyosuke.dev", expectedVersion: 3 },
       { text: "https://paper-sumo.kyosuke.dev/c/rk_abc1234567890", expectedVersion: 4 },
       { text: "https://dev.paper-sumo.kyosuke.dev/c/rk_0123456789abcdef", expectedVersion: 4 },
-      { text: "https://paper-sumo.kyosuke.dev/c/" + "a".repeat(50), expectedVersion: 5 },
-      { text: "https://paper-sumo.kyosuke.dev/c/" + "b".repeat(85), expectedVersion: 7 },
-      { text: "https://paper-sumo.kyosuke.dev/c/" + "c".repeat(115), expectedVersion: 8 },
-      { text: "https://paper-sumo.kyosuke.dev/c/" + "d".repeat(165), expectedVersion: 10 },
+      { text: "a".repeat(84), expectedVersion: 5 }, // V5 max (84 bytes)
+      { text: "a".repeat(85), expectedVersion: 6 }, // V6 min (85 bytes)
+      { text: "a".repeat(122), expectedVersion: 7 }, // V7 max (122 bytes)
+      { text: "a".repeat(152), expectedVersion: 8 }, // V8 max (152 bytes)
+      { text: "a".repeat(180), expectedVersion: 9 }, // V9 max (180 bytes, 8-bit count)
+      { text: "a".repeat(181), expectedVersion: 10 }, // V10 min (181 bytes, 16-bit count)
+      { text: "a".repeat(213), expectedVersion: 10 }, // V10 max capacity (213 bytes)
       { text: "イラスト相撲・横綱挑戦状！", expectedVersion: 3 },
     ];
 
@@ -276,9 +364,53 @@ describe("ISO/IEC 18004 QR Code encoder (qrCode.ts)", () => {
     }
   });
 
-  test("rejects empty or oversized payloads cleanly", () => {
+  test("rejects empty or over-capacity (214+ bytes) payloads cleanly", () => {
     expect(() => encodeQrCode("")).toThrow("must not be empty");
-    expect(() => encodeQrCode("x".repeat(300))).toThrow("exceeds Version 10");
+    expect(() => encodeQrCode("x".repeat(214))).toThrow("exceeds Version 10");
+  });
+
+  test("renderQrToCanvas preserves exact 1:1 integer module parity and >= 4-module quiet zone across Versions 1..10", () => {
+    const versionSamples = [10, 20, 35, 55, 75, 95, 115, 140, 170, 205];
+    for (const byteLen of versionSamples) {
+      const qr = encodeQrCode("u".repeat(byteLen));
+      const sizePx = 124; // Matches 1280x720 result card footer QR size
+      const pixels = rasterizeRenderQrToCanvas(qr, sizePx);
+      const qz = 4;
+      const totalModules = qr.size + qz * 2;
+      const modulePx = Math.floor(sizePx / totalModules);
+      expect(modulePx).toBeGreaterThanOrEqual(1);
+
+      const drawnSpan = modulePx * totalModules;
+      const offset = Math.floor((sizePx - drawnSpan) / 2);
+
+      // Every pixel inside the 4-module outer quiet zone MUST remain light (0)
+      for (let py = 0; py < sizePx; py += 1) {
+        for (let px = 0; px < sizePx; px += 1) {
+          const inQrBox =
+            px >= offset + qz * modulePx &&
+            px < offset + (qz + qr.size) * modulePx &&
+            py >= offset + qz * modulePx &&
+            py < offset + (qz + qr.size) * modulePx;
+          if (!inQrBox) {
+            expect(pixels[py * sizePx + px]).toBe(0);
+          }
+        }
+      }
+
+      // Every module square inside the QR matrix MUST have exact uniform dark/light pixels (zero gap collapse)
+      for (let r = 0; r < qr.size; r += 1) {
+        for (let c = 0; c < qr.size; c += 1) {
+          const expectedBit = qr.modules[r * qr.size + c] ? 1 : 0;
+          const baseY = offset + (r + qz) * modulePx;
+          const baseX = offset + (c + qz) * modulePx;
+          for (let dy = 0; dy < modulePx; dy += 1) {
+            for (let dx = 0; dx < modulePx; dx += 1) {
+              expect(pixels[(baseY + dy) * sizePx + (baseX + dx)]).toBe(expectedBit);
+            }
+          }
+        }
+      }
+    }
   });
 
   test("builds RLE SVG path with quiet zone and exact viewBox", () => {

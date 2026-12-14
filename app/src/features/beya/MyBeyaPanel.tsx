@@ -270,8 +270,9 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
                   </button>
                   <button
                     type="button"
-                    className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}
+                    className={`${styles.actionBtn} ${styles.actionBtnSecondary} ${styles.actionBtnCompact}`}
                     onClick={() => handleCopyChallenge(r.id, r.name)}
+                    aria-label={`${r.name}の挑戦状URLをコピー`}
                   >
                     URL
                   </button>

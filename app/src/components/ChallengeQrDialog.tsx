@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { triggerBlobDownload } from "@/lib/browserDownload";
 import { buildQrSvgPath, encodeQrCode, type QrMatrix, renderQrToCanvas } from "@/lib/qrCode";
+import { normalizePublicUrl } from "@/lib/siteUrl";
 import { playSumoSfx } from "@/lib/sumoAudio";
 import styles from "./ChallengeQrDialog.module.css";
 import { SumoDialog } from "./SumoDialog";
@@ -61,10 +63,10 @@ async function renderChallengeQrCardPng(
   const qrY = 104;
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(qrX - 6, qrY - 6, qrSize + 12, qrSize + 12);
+  renderQrToCanvas(ctx, matrix, qrX, qrY, qrSize, { quietZoneModules: 4 });
   ctx.strokeStyle = "#1f1916";
   ctx.lineWidth = 3;
   ctx.strokeRect(qrX - 6, qrY - 6, qrSize + 12, qrSize + 12);
-  renderQrToCanvas(ctx, matrix, qrX, qrY, qrSize, { quietZoneModules: 4 });
 
   ctx.fillStyle = "#1f1916";
   ctx.textAlign = "center";
@@ -87,63 +89,114 @@ export function ChallengeQrDialog({
   challengeUrl,
   onClose,
 }: ChallengeQrDialogProps) {
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const safeUrl = useMemo(() => normalizePublicUrl(challengeUrl), [challengeUrl]);
+  const contextKey = open && safeUrl ? `${rikishiId}:${safeUrl}` : "";
+
+  const [asyncState, setAsyncState] = useState<{
+    readonly key: string;
+    readonly statusMsg: string | null;
+    readonly saving: boolean;
+  }>({ key: "", statusMsg: null, saving: false });
+
+  const activeContextRef = useRef(contextKey);
+  const runSeqRef = useRef(0);
+  useEffect(() => {
+    runSeqRef.current += 1;
+    activeContextRef.current = contextKey;
+    return () => {
+      runSeqRef.current += 1;
+      activeContextRef.current = "";
+    };
+  }, [contextKey]);
+
+  const statusMsg = asyncState.key === contextKey ? asyncState.statusMsg : null;
+  const saving = asyncState.key === contextKey && asyncState.saving;
 
   const encoded = useMemo(() => {
-    if (!open || !challengeUrl) {
+    if (!open || !safeUrl) {
       return null;
     }
     try {
-      const matrix = encodeQrCode(challengeUrl);
+      const matrix = encodeQrCode(safeUrl);
       const svg = buildQrSvgPath(matrix, 4);
       return { matrix, svg };
     } catch {
       return null;
     }
-  }, [open, challengeUrl]);
+  }, [open, safeUrl]);
 
   const handleClose = () => {
-    setStatusMsg(null);
+    runSeqRef.current += 1;
+    activeContextRef.current = "";
+    setAsyncState({ key: "", statusMsg: null, saving: false });
     onClose();
   };
 
   const handleCopy = async () => {
+    if (!safeUrl || !contextKey) {
+      return;
+    }
+    const startedKey = contextKey;
+    const startedSeq = runSeqRef.current;
     try {
-      await navigator.clipboard.writeText(challengeUrl);
+      await navigator.clipboard.writeText(safeUrl);
+      if (activeContextRef.current !== startedKey || runSeqRef.current !== startedSeq) {
+        return;
+      }
       playSumoSfx("tick");
-      setStatusMsg("挑戦状URLをコピーしました");
+      setAsyncState((prev) => ({
+        key: startedKey,
+        saving: prev.key === startedKey ? prev.saving : false,
+        statusMsg: "挑戦状URLをコピーしました",
+      }));
     } catch {
-      setStatusMsg(`URL: ${challengeUrl}`);
+      if (activeContextRef.current !== startedKey || runSeqRef.current !== startedSeq) {
+        return;
+      }
+      setAsyncState((prev) => ({
+        key: startedKey,
+        saving: prev.key === startedKey ? prev.saving : false,
+        statusMsg: `URL: ${safeUrl}`,
+      }));
     }
   };
 
   const handleDownloadPng = async () => {
-    if (!encoded || saving) {
+    if (!encoded || !contextKey || saving) {
       return;
     }
-    setSaving(true);
+    const startedKey = contextKey;
+    const startedSeq = runSeqRef.current;
+    setAsyncState({ key: startedKey, statusMsg: null, saving: true });
     try {
       const blob = await renderChallengeQrCardPng(encoded.matrix, rikishiName);
-      if (!blob) {
-        setStatusMsg("QR画像の生成に失敗しました");
+      if (activeContextRef.current !== startedKey || runSeqRef.current !== startedSeq) {
         return;
       }
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `paper-sumo-qr-${sanitizeFilenameSegment(rikishiId)}.png`;
-      anchor.style.display = "none";
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      if (!blob) {
+        setAsyncState({
+          key: startedKey,
+          statusMsg: "QR画像の生成に失敗しました",
+          saving: false,
+        });
+        return;
+      }
+      triggerBlobDownload(blob, `paper-sumo-qr-${sanitizeFilenameSegment(rikishiId)}.png`);
       playSumoSfx("tick");
-      setStatusMsg("挑戦状QR画像を保存しました");
+      setAsyncState({
+        key: startedKey,
+        statusMsg: "挑戦状QR画像を保存しました",
+        saving: false,
+      });
     } catch {
-      setStatusMsg("QR画像の保存に失敗しました");
-    } finally {
-      setSaving(false);
+      if (activeContextRef.current !== startedKey || runSeqRef.current !== startedSeq) {
+        return;
+      }
+      setAsyncState({
+        key: startedKey,
+        statusMsg: "QR画像の保存に失敗しました",
+        saving: false,
+      });
     }
   };
 
@@ -176,15 +229,18 @@ export function ChallengeQrDialog({
           <p className={styles.errorText}>QRコードを生成できませんでした</p>
         )}
 
-        <div className={styles.urlBox} data-testid="challenge-qr-url">
-          {challengeUrl}
-        </div>
+        {safeUrl ? (
+          <div className={styles.urlBox} data-testid="challenge-qr-url">
+            {safeUrl}
+          </div>
+        ) : null}
 
         <div className={styles.actions}>
           <button
             type="button"
             className={styles.actionBtn}
             onClick={handleCopy}
+            disabled={!safeUrl}
             data-testid="challenge-qr-copy-btn"
           >
             URLをコピー
