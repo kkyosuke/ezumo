@@ -14,6 +14,7 @@ import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import { buildSumoShareText, renderResultCardPng } from "@/lib/resultCard";
 import { buildChallengeUrl, buildXShareIntentUrl } from "@/lib/siteUrl";
 import { playSumoSfx } from "@/lib/sumoAudio";
+import { type SumoBgmTrackId, useSumoBgm } from "@/lib/sumoBgm";
 import type { ActionResult, BattlePhase, MatchDetailDto } from "@/lib/types";
 import styles from "./BattleArena.module.css";
 
@@ -91,6 +92,16 @@ export function BattleArena({
   const [sharingX, setSharingX] = useState(false);
   const [nextLoading, setNextLoading] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+
+  const bgmTrack: SumoBgmTrackId | null = useMemo(() => {
+    if (viewMode === "playing") {
+      if (activePhase === 1) return "battle_1";
+      if (activePhase === 2) return "battle_2";
+      return "battle_3";
+    }
+    return match.winnerSide === "east" && !replayPaused ? "victory" : null;
+  }, [viewMode, activePhase, match.winnerSide, replayPaused]);
+  useSumoBgm(bgmTrack);
 
   // Refs decoupled from React state so mobile URL-bar/orientation resizes never reset playback
   const stageDimsRef = useRef({ width: 320, height: 240 });

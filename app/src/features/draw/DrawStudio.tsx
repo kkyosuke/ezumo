@@ -20,6 +20,7 @@ import {
 } from "@/lib/inkPhysics";
 import { generateRandomShikona, MAX_AUTHOR_LENGTH, MAX_SHIKONA_LENGTH } from "@/lib/shikona";
 import { playSumoSfx } from "@/lib/sumoAudio";
+import { useSumoBgm } from "@/lib/sumoBgm";
 import { drawStudioCanvas } from "@/lib/sumoCanvas";
 import type {
   ActionResult,
@@ -58,6 +59,7 @@ export function DrawStudio({
   initialShikona,
   onEnterBattle,
 }: DrawStudioProps) {
+  useSumoBgm("draw");
   const router = useRouter();
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

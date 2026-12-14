@@ -14,6 +14,7 @@
 > **ブラウザ `localStorage` の限定利用（認証・勝敗データは保存しない）**:
 > - `paper_sumo_author_v1`（`app/src/lib/authorStorage.ts`）: 親方名（ニックネーム）の再入力を省くための入力補助文字列のみ。
 > - `paper_sumo_sound_v1`（`app/src/lib/sumoAudio.ts`）: 効果音 ON/OFF 設定フラグ（`"1"` / `"0"`）のみ。
+> - `paper_sumo_bgm_v1`（`app/src/lib/sumoAudio.ts`）: 和風 Web Audio BGM の ON/OFF 設定フラグ（`"1"` / `"0"`）のみ。
 > いずれも `localStorage` が利用できない環境（プライベートブラウズ等）でも例外を吸収し、通常プレイ・保存を止めない。
 
 | 状態 | 通常プレイ | 保存・防衛ログ・復元 |

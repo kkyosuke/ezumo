@@ -87,11 +87,52 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
       page.getByRole("heading", { name: banzuke.byClass.heavy.yokozuna.name }),
     ).toBeVisible();
 
-    // Open & close "?" help modal
+    // Open "?" help modal, verify U1 & individual BGM/SE toggle persistence across reload
     await page.getByRole("button", { name: "遊び方を見る" }).click();
     await expect(page.getByRole("dialog", { name: "イラスト相撲の遊び方" })).toBeVisible();
+    await assertU1Viewport(page);
+
+    const bgmBtn = page.getByTestId("bgm-toggle-btn");
+    const sfxBtn = page.getByTestId("sfx-toggle-btn");
+    const headerAudioBtn = page.getByTestId("header-audio-btn");
+    await expect(bgmBtn).toHaveText("和風BGM：ON");
+    await expect(sfxBtn).toHaveText("効果音：ON");
+    await expect(headerAudioBtn).toHaveText("音ON");
+
+    // Turning BGM OFF keeps SE ON and header button ON
+    await bgmBtn.click();
+    await expect(bgmBtn).toHaveText("和風BGM：OFF");
+    await expect(sfxBtn).toHaveText("効果音：ON");
+    await expect(headerAudioBtn).toHaveText("音ON");
+
+    // Turning SE OFF switches header button to 音OFF and persists both flags in localStorage
+    await sfxBtn.click();
+    await expect(sfxBtn).toHaveText("効果音：OFF");
+    await expect(headerAudioBtn).toHaveText("音OFF");
+
+    const storedPrefs = await page.evaluate(() => ({
+      bgm: window.localStorage.getItem("paper_sumo_bgm_v1"),
+      sfx: window.localStorage.getItem("paper_sumo_sound_v1"),
+    }));
+    expect(storedPrefs).toEqual({ bgm: "0", sfx: "0" });
+
+    // Reload and verify persisted OFF states, then re-enable both via header button
+    await page.reload();
+    await page.getByRole("tab", { name: "ヘビー級" }).click();
+    await expect(headerAudioBtn).toHaveText("音OFF");
+    await page.getByRole("button", { name: "遊び方を見る" }).click();
+    await expect(bgmBtn).toHaveText("和風BGM：OFF");
+    await expect(sfxBtn).toHaveText("効果音：OFF");
     await page.getByRole("button", { name: "閉じる" }).click();
     await expect(page.getByRole("dialog", { name: "イラスト相撲の遊び方" })).toBeHidden();
+
+    await headerAudioBtn.click();
+    await expect(headerAudioBtn).toHaveText("音ON");
+    const restoredPrefs = await page.evaluate(() => ({
+      bgm: window.localStorage.getItem("paper_sumo_bgm_v1"),
+      sfx: window.localStorage.getItem("paper_sumo_sound_v1"),
+    }));
+    expect(restoredPrefs).toEqual({ bgm: "1", sfx: "1" });
 
     // Navigate to S2 Banzuke
     await page.getByRole("link", { name: "番付表を見る" }).click();
