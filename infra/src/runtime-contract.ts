@@ -815,10 +815,17 @@ export function validateStackDeploymentConfig(
     if (parsedUrl.username || parsedUrl.password) {
       throw new Error("siteUrl must not contain credentials");
     }
-    if (customDomain && parsedUrl.hostname.toLowerCase() !== customDomain) {
-      throw new Error(
-        `siteUrl hostname "${parsedUrl.hostname}" must match customDomain "${customDomain}"`,
-      );
+    if (customDomain) {
+      if (
+        parsedUrl.protocol !== "https:" ||
+        parsedUrl.hostname.toLowerCase() !== customDomain ||
+        parsedUrl.port !== "" ||
+        parsedUrl.pathname !== "/" ||
+        parsedUrl.search !== "" ||
+        parsedUrl.hash !== ""
+      ) {
+        throw new Error(`siteUrl "${siteUrl}" must strictly match "https://${customDomain}"`);
+      }
     }
   }
 

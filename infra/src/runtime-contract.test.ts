@@ -269,13 +269,22 @@ assets:
     expect(resolved.billingBudgetAlertUsd).toBe(15);
     expect(resolved.billingAlertEmails).toEqual(["ops@example.com"]);
 
-    // siteUrl hostname mismatching customDomain must fail closed
-    expect(() =>
-      validateStackDeploymentConfig({
-        ...basePrd,
-        siteUrl: "https://other.kyosuke.dev",
-      }),
-    ).toThrow("must match customDomain");
+    // siteUrl must strictly match https://<customDomain> (reject mismatched host, http, port, subpath, query, hash)
+    for (const badSiteUrl of [
+      "https://other.kyosuke.dev",
+      "http://paper-sumo.kyosuke.dev",
+      "https://paper-sumo.kyosuke.dev:8443",
+      "https://paper-sumo.kyosuke.dev/subpath",
+      "https://paper-sumo.kyosuke.dev/?foo=1",
+      "https://paper-sumo.kyosuke.dev/#section",
+    ]) {
+      expect(() =>
+        validateStackDeploymentConfig({
+          ...basePrd,
+          siteUrl: badSiteUrl,
+        }),
+      ).toThrow('must strictly match "https://paper-sumo.kyosuke.dev"');
+    }
 
     // Conflicting deployWorker=false + pinnedVersionId fails closed
     expect(() =>

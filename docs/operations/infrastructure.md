@@ -40,7 +40,7 @@
 - `d1_databases`（単一 `DB` binding と `migrations_dir` の `app/` 内閉じ込め）
 - `services`（`WORKER_SELF_REFERENCE`）と `observability.enabled`
 - `bundle-manifest.json` のパス閉じ込め、全モジュール実在、および `_headers` 昇格時の `.open-next/assets-upload/_headers` 重複不在
-- `siteUrl` ホスト名と `customDomain` の一致、`customDomain` の `zoneName` 所属、`pulumi.getStack()` と `environment` の一致
+- `siteUrl` の `https://<customDomain>` 厳密一致、`customDomain` の `zoneName` 所属、`pulumi.getStack()` と `environment` の一致
 
 ## 設定解決の優先順位
 
@@ -54,14 +54,14 @@
 | `deployWorker` | `PULUMI_DEPLOY_WORKER` → `paper-sumo-infra:deployWorker` → `false` |
 | `enableWorkersDevSubdomain` | `PULUMI_ENABLE_WORKERS_DEV_SUBDOMAIN` → `paper-sumo-infra:enableWorkersDevSubdomain` → `true` |
 | `pinnedVersionId` | `PULUMI_PINNED_VERSION_ID` → `paper-sumo-infra:pinnedVersionId`（`deployWorker: false` との併用は拒否） |
-| `customDomain` / `zoneId` / `zoneName` / `siteUrl` | Pulumi config → 対応環境変数（`siteUrl` ホスト名と `customDomain` は一致必須） |
+| `customDomain` / `zoneId` / `zoneName` / `siteUrl` | Pulumi config → 対応環境変数（`customDomain` 併用時 `siteUrl` は `https://<customDomain>` 厳密一致必須） |
 | `observabilityHeadSamplingRate` | `CLOUDFLARE_OBSERVABILITY_SAMPLE_RATE` → Pulumi config → `1` |
 | `workerCpuLimitMs` / `workerSubrequestsLimit` | 環境変数 → Pulumi config（Paid 専用オプトイン） |
 | `gameActionSecret` / `betterAuthSecret` | 環境変数のみ（`Pulumi.<stack>.yaml` 読込不可。`prd` 通常アップロード必須、`dev` 未設定時は `random.RandomBytes` 自動供給） |
 | `googleClientId` / `googleClientSecret` | 環境変数のみ（任意・ペア必須・空白不可・両方 `secret_text` binding） |
 | `enableAccessProtection` / `accessAllowedEmails` | `enableAccessProtection` は `dev` 専用、`accessAllowedEmails` は `CLOUDFLARE_ACCESS_ALLOWED_EMAILS` のみ |
 | `manageZoneSecurity` / `enableEdgeCache` / `enableWebAnalytics` | 環境変数 → Pulumi config（`prd` 専用、共有 `kyosuke.dev` では既定 `false`） |
-| `billingBudgetAlertUsd` / `billingAlertEmails` | 環境変数（`prd` 専用・ペア必須） |
+| `billingBudgetAlertUsd` / `billingAlertEmails` | `billingBudgetAlertUsd`: `CLOUDFLARE_BILLING_BUDGET_USD` → `paper-sumo-infra:billingBudgetAlertUsd` / `billingAlertEmails`: `CLOUDFLARE_BILLING_ALERT_EMAILS` のみ（`prd` 専用・ペア必須） |
 
 ## 削除保護と無停止更新
 
