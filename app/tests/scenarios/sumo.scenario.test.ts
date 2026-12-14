@@ -33,7 +33,9 @@ import {
   enterAndBattle,
   getBanzukeSummary,
   getMatchById,
+  getMatchViewContext,
   getMyBeya,
+  getOwnedRikishiById,
   getRikishiById,
   markMyDefensesRead,
   nextStreakBattle,
@@ -777,6 +779,42 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
       expect(summary.byClass.light.rankings.length).toBe(3);
       expect(summary.byClass.heavy.rankings.length).toBe(3);
       expect(summary.byClass.mid.rankings.length).toBe(15);
+    } finally {
+      close();
+    }
+  });
+
+  test("revenge redraw ownership guard: getOwnedRikishiById and canRedrawEast allow only the owning non-NPC user", async () => {
+    const { d1, close } = createTestSqliteD1();
+    try {
+      const db = createAppDatabase(d1);
+      const match = await enterAndBattle(db, {
+        mode: "streak",
+        rawStrokes: MID_FORTRESS,
+        shikona: "改良ベース丸",
+        authorName: "オーナーA",
+        userId: "user_owner_a",
+        seed: 555,
+      });
+
+      // Owner can preload their own strokes for revenge redraw
+      const owned = await getOwnedRikishiById(db, match.east.id, "user_owner_a");
+      expect(owned).not.toBeNull();
+      expect(owned?.id).toBe(match.east.id);
+      expect(owned?.strokes.length).toBeGreaterThan(0);
+
+      // Other users, empty userId, and NPC rikishi are strictly denied
+      expect(await getOwnedRikishiById(db, match.east.id, "user_other_b")).toBeNull();
+      expect(await getOwnedRikishiById(db, match.east.id, "")).toBeNull();
+      expect(await getOwnedRikishiById(db, "npc_mid_yokozuna", "user_owner_a")).toBeNull();
+
+      // Match view context exposes canRedrawEast ONLY to the east owner
+      const ownerView = await getMatchViewContext(db, match.id, "user_owner_a");
+      const otherView = await getMatchViewContext(db, match.id, "user_other_b");
+      const guestView = await getMatchViewContext(db, match.id, null);
+      expect(ownerView?.canRedrawEast).toBe(true);
+      expect(otherView?.canRedrawEast).toBe(false);
+      expect(guestView?.canRedrawEast).toBe(false);
     } finally {
       close();
     }

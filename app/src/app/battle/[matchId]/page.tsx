@@ -51,6 +51,7 @@ export default async function BattlePage({
         key={view.match.id}
         match={view.match}
         canContinueStreak={view.canContinueStreak}
+        canRedrawEast={view.canRedrawEast}
         pageToken={pageToken}
         siteOrigin={origin}
         onNextStreak={nextStreakMatchAction}

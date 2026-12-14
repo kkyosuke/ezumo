@@ -132,6 +132,12 @@
   text-overflow: ellipsis;
 }
 
+.modeBarOverCap {
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border-color: var(--sumo-ink);
+}
+
 .canvasWrap {
   flex: 1;
   min-height: 160px;
