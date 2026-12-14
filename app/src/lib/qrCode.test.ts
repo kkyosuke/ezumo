@@ -343,10 +343,10 @@ describe("ISO/IEC 18004 QR Code encoder (qrCode.ts)", () => {
     const payloads = [
       { text: "a".repeat(14), expectedVersion: 1 }, // V1 max capacity (14 bytes)
       { text: "a".repeat(15), expectedVersion: 2 }, // V2 min (15 bytes)
-      { text: "https://a.example.jp/12", expectedVersion: 2 },
-      { text: "https://paper-sumo.kyosuke.dev", expectedVersion: 3 },
-      { text: "https://paper-sumo.kyosuke.dev/c/rk_abc1234567890", expectedVersion: 4 },
-      { text: "https://dev.paper-sumo.kyosuke.dev/c/rk_0123456789abcdef", expectedVersion: 4 },
+      { text: "https://ezumo.kyosuke.dev", expectedVersion: 2 },
+      { text: "https://ezumo.kyosuke.dev/banzuke", expectedVersion: 3 },
+      { text: "https://ezumo.kyosuke.dev/c/rk_abc1234567890", expectedVersion: 4 },
+      { text: "https://dev.ezumo.kyosuke.dev/c/rk_0123456789abcdef", expectedVersion: 4 },
       { text: "a".repeat(84), expectedVersion: 5 }, // V5 max (84 bytes)
       { text: "a".repeat(85), expectedVersion: 6 }, // V6 min (85 bytes)
       { text: "a".repeat(122), expectedVersion: 7 }, // V7 max (122 bytes)
@@ -414,7 +414,7 @@ describe("ISO/IEC 18004 QR Code encoder (qrCode.ts)", () => {
   });
 
   test("builds RLE SVG path with quiet zone and exact viewBox", () => {
-    const qr = encodeQrCode("https://paper-sumo.kyosuke.dev/c/rk_test");
+    const qr = encodeQrCode("https://ezumo.kyosuke.dev/c/rk_test");
     const { viewBoxSize, pathData } = buildQrSvgPath(qr, 4);
     expect(viewBoxSize).toBe(qr.size + 8);
     expect(pathData.startsWith("M")).toBe(true);

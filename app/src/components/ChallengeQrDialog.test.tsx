@@ -9,7 +9,7 @@ describe("ChallengeQrDialog SSR", () => {
         open={false}
         rikishiName="雷電丸"
         rikishiId="rk_demo1"
-        challengeUrl="https://paper-sumo.kyosuke.dev/c/rk_demo1"
+        challengeUrl="https://ezumo.kyosuke.dev/c/rk_demo1"
         onClose={() => {}}
       />,
     );
@@ -22,7 +22,7 @@ describe("ChallengeQrDialog SSR", () => {
         open
         rikishiName="雷電丸"
         rikishiId="rk_demo1"
-        challengeUrl="https://paper-sumo.kyosuke.dev/c/rk_demo1?token=secret#frag"
+        challengeUrl="https://ezumo.kyosuke.dev/c/rk_demo1?token=secret#frag"
         onClose={() => {}}
       />,
     );
@@ -30,7 +30,7 @@ describe("ChallengeQrDialog SSR", () => {
     expect(html).toContain('data-testid="challenge-qr-svg"');
     expect(html).toContain("雷電丸");
     // Query and hash must be stripped via normalizePublicUrl
-    expect(html).toContain("https://paper-sumo.kyosuke.dev/c/rk_demo1");
+    expect(html).toContain("https://ezumo.kyosuke.dev/c/rk_demo1");
     expect(html).not.toContain("token=secret");
     expect(html).not.toContain("#frag");
     expect(html).toContain("URLをコピー");

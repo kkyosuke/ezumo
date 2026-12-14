@@ -17,15 +17,15 @@ describe("actionGuard", () => {
     const token = await issuePageActionToken({
       scope: "draw",
       pagePath: "/draw",
-      origin: "https://paper-sumo.kyosuke.dev",
+      origin: "https://ezumo.kyosuke.dev",
       nowMs: now,
       secret: SECRET,
     });
 
     const headers = new Headers({
-      host: "paper-sumo.kyosuke.dev",
-      origin: "https://paper-sumo.kyosuke.dev",
-      referer: "https://paper-sumo.kyosuke.dev/draw?mode=yokozuna",
+      host: "ezumo.kyosuke.dev",
+      origin: "https://ezumo.kyosuke.dev",
+      referer: "https://ezumo.kyosuke.dev/draw?mode=yokozuna",
       "sec-fetch-site": "same-origin",
       "sec-fetch-mode": "cors",
     });
@@ -35,7 +35,7 @@ describe("actionGuard", () => {
       expectedScope: "draw",
       expectedPagePath: "/draw",
       headerStore: headers,
-      configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+      configuredSiteOrigin: "https://ezumo.kyosuke.dev",
       nowMs: now + 500,
       secret: SECRET,
     });
@@ -54,64 +54,64 @@ describe("actionGuard", () => {
     ).toBeNull();
 
     const missingOrigin = new Headers({
-      host: "paper-sumo.kyosuke.dev",
-      referer: "https://paper-sumo.kyosuke.dev/draw",
+      host: "ezumo.kyosuke.dev",
+      referer: "https://ezumo.kyosuke.dev/draw",
       "sec-fetch-site": "same-origin",
       "sec-fetch-mode": "cors",
     });
     expect(
       verifySamePageRequestHeaders(missingOrigin, "/draw", {
-        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+        configuredSiteOrigin: "https://ezumo.kyosuke.dev",
       }).ok,
     ).toBe(false);
 
     const badFetchMode = new Headers({
-      host: "paper-sumo.kyosuke.dev",
-      origin: "https://paper-sumo.kyosuke.dev",
-      referer: "https://paper-sumo.kyosuke.dev/draw",
+      host: "ezumo.kyosuke.dev",
+      origin: "https://ezumo.kyosuke.dev",
+      referer: "https://ezumo.kyosuke.dev/draw",
       "sec-fetch-site": "same-origin",
       "sec-fetch-mode": "navigate",
     });
     expect(
       verifySamePageRequestHeaders(badFetchMode, "/draw", {
-        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+        configuredSiteOrigin: "https://ezumo.kyosuke.dev",
       }).ok,
     ).toBe(false);
 
     const wrongPathHeaders = new Headers({
-      host: "paper-sumo.kyosuke.dev",
-      origin: "https://paper-sumo.kyosuke.dev",
-      referer: "https://paper-sumo.kyosuke.dev/banzuke",
+      host: "ezumo.kyosuke.dev",
+      origin: "https://ezumo.kyosuke.dev",
+      referer: "https://ezumo.kyosuke.dev/banzuke",
       "sec-fetch-site": "same-origin",
       "sec-fetch-mode": "cors",
     });
     expect(
       verifySamePageRequestHeaders(wrongPathHeaders, "/draw", {
-        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+        configuredSiteOrigin: "https://ezumo.kyosuke.dev",
       }).ok,
     ).toBe(false);
 
     const badDestGet = new Headers({
-      host: "paper-sumo.kyosuke.dev",
-      referer: "https://paper-sumo.kyosuke.dev/",
+      host: "ezumo.kyosuke.dev",
+      referer: "https://ezumo.kyosuke.dev/",
       "sec-fetch-site": "same-origin",
       "sec-fetch-dest": "document",
     });
     expect(
       verifySamePageGetRequest(badDestGet, "/", {
-        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+        configuredSiteOrigin: "https://ezumo.kyosuke.dev",
       }).ok,
     ).toBe(false);
 
     const crossSiteGet = new Headers({
-      host: "paper-sumo.kyosuke.dev",
-      referer: "https://paper-sumo.kyosuke.dev/",
+      host: "ezumo.kyosuke.dev",
+      referer: "https://ezumo.kyosuke.dev/",
       "sec-fetch-site": "cross-site",
       "sec-fetch-dest": "empty",
     });
     expect(
       verifySamePageGetRequest(crossSiteGet, "/", {
-        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+        configuredSiteOrigin: "https://ezumo.kyosuke.dev",
       }).ok,
     ).toBe(false);
 
@@ -119,15 +119,15 @@ describe("actionGuard", () => {
     const expiredToken = await issuePageActionToken({
       scope: "draw",
       pagePath: "/draw",
-      origin: "https://paper-sumo.kyosuke.dev",
+      origin: "https://ezumo.kyosuke.dev",
       ttlMs: 1000,
       nowMs: now,
       secret: SECRET,
     });
     const validHeaders = new Headers({
-      host: "paper-sumo.kyosuke.dev",
-      origin: "https://paper-sumo.kyosuke.dev",
-      referer: "https://paper-sumo.kyosuke.dev/draw",
+      host: "ezumo.kyosuke.dev",
+      origin: "https://ezumo.kyosuke.dev",
+      referer: "https://ezumo.kyosuke.dev/draw",
       "sec-fetch-site": "same-origin",
       "sec-fetch-mode": "cors",
     });
@@ -137,7 +137,7 @@ describe("actionGuard", () => {
         expectedScope: "draw",
         expectedPagePath: "/draw",
         headerStore: validHeaders,
-        configuredSiteOrigin: "https://paper-sumo.kyosuke.dev",
+        configuredSiteOrigin: "https://ezumo.kyosuke.dev",
         nowMs: now + 5000,
         secret: SECRET,
       }),

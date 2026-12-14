@@ -1,6 +1,6 @@
 # 開発方針とルール（paper-sumo）
 
-状態: 採用（プラットフォーム基盤・サーバー権威 Matter.js 物理・S1〜S8 全画面・D1 非同期対戦/金星/留守番防衛・Better Auth 匿名保存＆Google OAuth 準備・GIF89a/PNG X 共有・Pulumi `dev`/`prd`・GitHub Actions CI/CD 実装済み / 実 Cloudflare リモート初回適用および実 Google OAuth 連携は未検証） / 2026-12-14
+状態: 採用（プラットフォーム基盤・サーバー権威 Matter.js 物理・S1〜S8 全画面・D1 非同期対戦/金星/留守番防衛・Better Auth 匿名保存＆Google OAuth 準備・GIF89a/PNG X 共有・Pulumi `dev`/`prd`・GitHub Actions CI/CD 実装および旧ドメイン初回 `dev`/`prd` 適用済み / 新ドメイン切替 `pulumi up`・実 Cloudflare Access 対話ログイン・実 Google OAuth 連携は未検証） / 2026-12-14
 
 ## 基本方針
 

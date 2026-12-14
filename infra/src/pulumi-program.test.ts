@@ -26,6 +26,7 @@ interface RecordedResourceOpts {
   readonly protect: boolean;
   readonly deleteBeforeReplace?: boolean;
   readonly retainOnDelete?: boolean;
+  readonly replaceOnChanges?: readonly string[];
   readonly dependsOnCount?: number;
   readonly additionalSecretOutputs?: readonly string[];
 }
@@ -114,6 +115,9 @@ pulumi.runtime.runInPulumiStack(() => {
         : {}),
       ...(args.opts && typeof args.opts.retainOnDelete === "boolean"
         ? { retainOnDelete: args.opts.retainOnDelete }
+        : {}),
+      ...(args.opts && Array.isArray(args.opts.replaceOnChanges)
+        ? { replaceOnChanges: args.opts.replaceOnChanges }
         : {}),
       ...(args.opts && Array.isArray(args.opts.additionalSecretOutputs)
         ? { additionalSecretOutputs: args.opts.additionalSecretOutputs }
@@ -375,9 +379,9 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
         "paper-sumo-infra:deployWorker": "true",
         "paper-sumo-infra:workerName": "paper-sumo-prd",
         "paper-sumo-infra:enableWorkersDevSubdomain": "false",
-        "paper-sumo-infra:customDomain": "paper-sumo.kyosuke.dev",
+        "paper-sumo-infra:customDomain": "ezumo.kyosuke.dev",
         "paper-sumo-infra:zoneName": "kyosuke.dev",
-        "paper-sumo-infra:siteUrl": "https://paper-sumo.kyosuke.dev",
+        "paper-sumo-infra:siteUrl": "https://ezumo.kyosuke.dev",
         "paper-sumo-infra:observabilityHeadSamplingRate": "0.1",
       },
       env: {
@@ -416,7 +420,7 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
         "paper-sumo-infra:environment": "dev",
         "paper-sumo-infra:deployWorker": "false",
         "paper-sumo-infra:enableWorkersDevSubdomain": "false",
-        "paper-sumo-infra:customDomain": "dev.paper-sumo.kyosuke.dev",
+        "paper-sumo-infra:customDomain": "dev.ezumo.kyosuke.dev",
         "paper-sumo-infra:zoneName": "kyosuke.dev",
         "paper-sumo-infra:enableAccessProtection": "true",
       },
@@ -431,7 +435,7 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
         "paper-sumo-infra:environment": "prd",
         "paper-sumo-infra:deployWorker": "true",
         "paper-sumo-infra:enableWorkersDevSubdomain": "false",
-        "paper-sumo-infra:customDomain": "paper-sumo.kyosuke.dev",
+        "paper-sumo-infra:customDomain": "ezumo.kyosuke.dev",
         "paper-sumo-infra:zoneName": "kyosuke.dev",
       },
       env: { CLOUDFLARE_ACCOUNT_ID: "acc-1" },
@@ -452,9 +456,9 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
           "paper-sumo-infra:deployWorker": "true",
           "paper-sumo-infra:workerName": "paper-sumo-dev",
           "paper-sumo-infra:enableWorkersDevSubdomain": "false",
-          "paper-sumo-infra:customDomain": "dev.paper-sumo.kyosuke.dev",
+          "paper-sumo-infra:customDomain": "dev.ezumo.kyosuke.dev",
           "paper-sumo-infra:zoneName": "kyosuke.dev",
-          "paper-sumo-infra:siteUrl": "https://dev.paper-sumo.kyosuke.dev",
+          "paper-sumo-infra:siteUrl": "https://dev.ezumo.kyosuke.dev",
           "paper-sumo-infra:enableAccessProtection": "true",
           "paper-sumo-infra:accessSessionDuration": "24h",
         },
@@ -488,6 +492,16 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
           ?.additionalSecretOutputs,
       ).toContain("includes");
       expect(
+        devDeploy.optsByType[
+          "cloudflare:index/zeroTrustAccessApplication:ZeroTrustAccessApplication"
+        ]?.replaceOnChanges,
+      ).toEqual(["domain"]);
+      expect(
+        devDeploy.optsByType[
+          "cloudflare:index/zeroTrustAccessApplication:ZeroTrustAccessApplication"
+        ]?.deleteBeforeReplace,
+      ).toBe(false);
+      expect(
         devDeploy.optsByType["cloudflare:index/workerVersion:WorkerVersion"]?.deleteBeforeReplace,
       ).toBe(false);
       expect(
@@ -513,9 +527,9 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
           "paper-sumo-infra:deployWorker": "true",
           "paper-sumo-infra:workerName": "paper-sumo-dev",
           "paper-sumo-infra:enableWorkersDevSubdomain": "false",
-          "paper-sumo-infra:customDomain": "dev.paper-sumo.kyosuke.dev",
+          "paper-sumo-infra:customDomain": "dev.ezumo.kyosuke.dev",
           "paper-sumo-infra:zoneName": "kyosuke.dev",
-          "paper-sumo-infra:siteUrl": "https://dev.paper-sumo.kyosuke.dev",
+          "paper-sumo-infra:siteUrl": "https://dev.ezumo.kyosuke.dev",
           "paper-sumo-infra:enableAccessProtection": "true",
         },
         env: {
@@ -545,7 +559,7 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
           "paper-sumo-infra:deployWorker": "true",
           "paper-sumo-infra:workerName": "paper-sumo-dev",
           "paper-sumo-infra:enableWorkersDevSubdomain": "false",
-          "paper-sumo-infra:customDomain": "dev.paper-sumo.kyosuke.dev",
+          "paper-sumo-infra:customDomain": "dev.ezumo.kyosuke.dev",
           "paper-sumo-infra:zoneName": "kyosuke.dev",
           "paper-sumo-infra:enableAccessProtection": "true",
         },
@@ -574,9 +588,9 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
           "paper-sumo-infra:deployWorker": "true",
           "paper-sumo-infra:workerName": "paper-sumo-prd",
           "paper-sumo-infra:enableWorkersDevSubdomain": "false",
-          "paper-sumo-infra:customDomain": "paper-sumo.kyosuke.dev",
+          "paper-sumo-infra:customDomain": "ezumo.kyosuke.dev",
           "paper-sumo-infra:zoneName": "kyosuke.dev",
-          "paper-sumo-infra:siteUrl": "https://paper-sumo.kyosuke.dev",
+          "paper-sumo-infra:siteUrl": "https://ezumo.kyosuke.dev",
           "paper-sumo-infra:observabilityHeadSamplingRate": "0.1",
           "paper-sumo-infra:manageZoneSecurity": "false",
           "paper-sumo-infra:enableEdgeCache": "false",
@@ -620,9 +634,9 @@ describe("Pulumi compiled Node.js entrypoint (dist/index.js)", () => {
           "paper-sumo-infra:deployWorker": "true",
           "paper-sumo-infra:workerName": "paper-sumo-prd",
           "paper-sumo-infra:enableWorkersDevSubdomain": "false",
-          "paper-sumo-infra:customDomain": "paper-sumo.kyosuke.dev",
+          "paper-sumo-infra:customDomain": "ezumo.kyosuke.dev",
           "paper-sumo-infra:zoneName": "kyosuke.dev",
-          "paper-sumo-infra:siteUrl": "https://paper-sumo.kyosuke.dev",
+          "paper-sumo-infra:siteUrl": "https://ezumo.kyosuke.dev",
           "paper-sumo-infra:observabilityHeadSamplingRate": "0.1",
         },
         env: {

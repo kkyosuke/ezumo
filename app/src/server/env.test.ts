@@ -33,12 +33,12 @@ describe("server/env", () => {
     const env = resolveServerRuntimeEnvFromBindings(
       {
         BETTER_AUTH_SECRET: "x".repeat(32),
-        BETTER_AUTH_URL: "https://paper-sumo.kyosuke.dev/extra",
+        BETTER_AUTH_URL: "https://ezumo.kyosuke.dev/extra",
       },
       { BETTER_AUTH_URL: "https://ignored.example" },
     );
     expect(env.betterAuthSecret).toBe("x".repeat(32));
-    expect(env.betterAuthUrl).toBe("https://paper-sumo.kyosuke.dev");
+    expect(env.betterAuthUrl).toBe("https://ezumo.kyosuke.dev");
     expect(env.googleLinkEnabled).toBe(false);
   });
 });

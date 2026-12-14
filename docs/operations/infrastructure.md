@@ -1,6 +1,6 @@
 # インフラ構成と Pulumi 運用（paper-sumo）
 
-状態: 実装済み（ローカル契約テスト・ワークフロー実行テスト・Node.js Pulumi モック検証済み / 実 Cloudflare アカウントへの初回 `dev`・`prd` 適用は未検証）
+状態: 実装済み（ローカル契約テスト・ワークフロー実行テスト・Node.js Pulumi モック検証、および旧ドメインでの実 Cloudflare `dev`/`prd` 初回適用済み / 新ドメイン `dev.ezumo.kyosuke.dev`・`ezumo.kyosuke.dev` への切替 `pulumi up` はマージ後反映）
 更新日: 2026-12-14
 
 ## 管理範囲と境界
@@ -12,17 +12,17 @@
 | D1 データベース | `cloudflare.D1Database` | `dev` / `prd` | Better Auth テーブル（`user`・`session`・`account`・`verification`）と相撲テーブル（`rikishi`・`matches`・`yokozuna_history`）を保持（`paper-sumo-dev-db` / `paper-sumo-prd-db`、`primaryLocationHint: "apac"`）。`prd` のみ `protect: true`。非秘密 output `d1DatabaseId` / `d1DatabaseName` をエクスポート |
 | `dev` 暗号化シークレット | `random.RandomBytes` | `dev`（環境変数未設定時のみ） | `paper-sumo-action-secret` / `paper-sumo-better-auth-secret` の 256-bit 鍵を暗号化 state へ永続自動生成（`deployWorker` / `pinnedVersionId` 分岐の外に配置しロールバックでも維持） |
 | Worker 本体 | `cloudflare.Worker` | `dev` / `prd` | 名前（`paper-sumo-dev` / `paper-sumo-prd`）、observability（`dev: 1`, `prd: 0.1`）、`workers.dev` 無効化（`subdomain.enabled: false`）。`prd` のみ `protect: true` |
-| Cloudflare Access ポリシー & アプリ | `cloudflare.ZeroTrustAccessPolicy` / `ZeroTrustAccessApplication` | `dev` | `dev.paper-sumo.kyosuke.dev` を許可メール限定公開（`pulumi.secret` + `additionalSecretOutputs: ["includes"]`）。`WorkersCustomDomain` より先に作成して誤公開を防止 |
+| Cloudflare Access ポリシー & アプリ | `cloudflare.ZeroTrustAccessPolicy` / `ZeroTrustAccessApplication` | `dev` | `dev.ezumo.kyosuke.dev` を許可メール限定公開（`pulumi.secret` + `additionalSecretOutputs: ["includes"]`）。`WorkersCustomDomain` より先に作成して誤公開を防止 |
 | Zero Trust 組織 / OTP IdP（任意） | `cloudflare.ZeroTrustOrganization` / `ZeroTrustAccessIdentityProvider` | `dev`（オプトイン） | `CLOUDFLARE_ACCESS_AUTH_DOMAIN`・`PULUMI_ENABLE_ACCESS_OTP_IDP=true` 指定時のみ管理 |
 | コード・アセット版 | `cloudflare.WorkerVersion` | `dev` / `prd` | `.open-next/bundle` モジュール（`_headers` 昇格含む）、`.open-next/assets-upload` 静的アセット、`ASSETS` / `DB` / `WORKER_SELF_REFERENCE` / `NEXT_PUBLIC_SITE_URL` / `BETTER_AUTH_URL` / `GAME_ACTION_SECRET` / `BETTER_AUTH_SECRET` / 任意 `GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`（秘密値はすべて `secret_text` + `additionalSecretOutputs: ["bindings"]`）、任意 Paid `limits` |
 | トラフィック切替 | `cloudflare.WorkersDeployment` | `dev` / `prd` | 100% トラフィックを最新版または `pinnedVersionId` へルーティング |
-| カスタムドメイン | `cloudflare.WorkersCustomDomain` | `dev` / `prd` | `dev.paper-sumo.kyosuke.dev` / `paper-sumo.kyosuke.dev` を紐付け（`deleteBeforeReplace: true`、`dev` は Access アプリ依存） |
+| カスタムドメイン | `cloudflare.WorkersCustomDomain` | `dev` / `prd` | `dev.ezumo.kyosuke.dev` / `ezumo.kyosuke.dev` を紐付け（`deleteBeforeReplace: true`、`dev` は Access アプリ依存） |
 | エッジ Rate Limiting / Smart Tiered Cache / Edge Cache Rules / Web Analytics（任意） | `cloudflare.Ruleset` / `TieredCache` / `WebAnalyticsSite` | `prd`（オプトイン） | 共有 Zone `kyosuke.dev` 上の衝突回避のため既定 `false`。専用 Zone 移行時に環境変数で有効化可能（`paper-sumo` 動的ルート `/`, `/banzuke`, `/draw`, `/battle/*`, `/my-beya`, `/c/*`, `/api/*` を自動バイパス） |
 | 月額予算アラート（任意） | `cloudflare.NotificationPolicy` | `prd`（オプトイン） | `CLOUDFLARE_BILLING_BUDGET_USD` ＋ `CLOUDFLARE_BILLING_ALERT_EMAILS`（`pulumi.secret` + `additionalSecretOutputs: ["mechanisms"]`）設定時のみ作成 |
 
 ## 共有 Zone（`kyosuke.dev`）衝突防止の設計判断
 
-`paper-sumo.kyosuke.dev` は `kkyosuke/games`（`gutara-arcade.kyosuke.dev`）と同じ Cloudflare Zone `kyosuke.dev` を共有している。Cloudflare の制約上、1 Zone につき以下のリソースは 1 つしか持てない：
+`ezumo.kyosuke.dev` は `kkyosuke/games`（`gutara-arcade.kyosuke.dev`）と同じ Cloudflare Zone `kyosuke.dev` を共有している。Cloudflare の制約上、1 Zone につき以下のリソースは 1 つしか持てない：
 
 - `http_ratelimit` phase の Zone `Ruleset`
 - `TieredCache` 設定
@@ -67,4 +67,4 @@
 
 - `prd` の `cloudflare.Worker` と `cloudflare.D1Database` に `protect: true` を設定し誤削除を防止。
 - `cloudflare.WorkerVersion` は `deleteBeforeReplace: false`・`retainOnDelete: true`・`additionalSecretOutputs: ["bindings"]` とし、無停止切替・即時ロールバック・秘密値保護を両立。
-- `cloudflare.WorkersCustomDomain` は `deleteBeforeReplace: true` とし、`dev` では `ZeroTrustAccessApplication` に依存させて Access 確立前の露出を防止。
+- `cloudflare.ZeroTrustAccessApplication` は `replaceOnChanges: ["domain"]`・`deleteBeforeReplace: false`、`cloudflare.WorkersCustomDomain` は `deleteBeforeReplace: true` とし、`dev` では `WorkersCustomDomain` を `ZeroTrustAccessApplication` に依存させることで、ドメイン切替中や途中失敗時も含め Access 確立前の露出を防止。

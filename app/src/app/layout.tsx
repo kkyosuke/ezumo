@@ -12,7 +12,7 @@ import { resolveSiteOrigin } from "@/lib/siteUrl";
 import "@/styles/tokens.css";
 import "@/styles/globals.css";
 
-const DEFAULT_METADATA_ORIGIN = "https://paper-sumo.kyosuke.dev";
+const DEFAULT_METADATA_ORIGIN = "https://ezumo.kyosuke.dev";
 
 export const metadata: Metadata = {
   metadataBase: new URL(resolveSiteOrigin() ?? DEFAULT_METADATA_ORIGIN),

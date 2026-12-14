@@ -54,9 +54,9 @@ bun run test
 
 ## 未検証項目（実リモート環境前提）
 
-以下は本リポジトリのローカル・CI 検証環境では Cloudflare 本番認証情報および OAuth クライアントを持たないため未実行です。本番・dev デプロイ時に確認してください。
+以下はローカル・PR 検証環境では Cloudflare 本番認証情報および OAuth クライアントを持たないため未検証です（旧ドメインでの初回 `dev`/`prd` `pulumi up`・リモート D1 マイグレーションは適用済み）。マージ後のデプロイおよび運用設定時に確認してください。
 
-- 実 Cloudflare アカウントへの `pulumi up`（D1 作成・Cloudflare Access・Worker デプロイ・Custom Domain 紐付け）およびリモート D1 マイグレーション（`apply-d1-migrations` / `bun run db:migrate:remote`）
+- 新ドメイン（`dev.ezumo.kyosuke.dev` / `ezumo.kyosuke.dev`）への切替 `pulumi up` および切替後の疎通・Access 対話ログイン確認
 - 実 Google OAuth クライアント（`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`）を設定した状態でのブラウザ間アカウント引き継ぎフロー
 
 設計・UI フロー・ADR・運用手順は [docs/README.md](docs/README.md)（[デプロイ手順](docs/operations/deployment.md)・[インフラ運用](docs/operations/infrastructure.md)・[永続化仕様](docs/architecture/persistence.md)・[開発規約](docs/development/workflow.md)）を参照してください。

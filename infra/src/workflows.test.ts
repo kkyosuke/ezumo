@@ -293,8 +293,8 @@ describe("GitHub Actions workflow and composite action contracts for dev and prd
     expect(wrapperOnlyScript).not.toContain("bun run build:worker");
 
     for (const [envName, expectedUrl] of [
-      ["dev", "https://dev.paper-sumo.kyosuke.dev"],
-      ["prd", "https://paper-sumo.kyosuke.dev"],
+      ["dev", "https://dev.ezumo.kyosuke.dev"],
+      ["prd", "https://ezumo.kyosuke.dev"],
     ] as const) {
       const res = runBashScript(
         wrapperOnlyScript,
@@ -334,12 +334,12 @@ describe("GitHub Actions workflow and composite action contracts for dev and prd
         wrapperOnlyScript,
         {
           TARGET_ENV: "dev",
-          NEXT_PUBLIC_SITE_URL: "https://fallback.paper-sumo.kyosuke.dev",
+          NEXT_PUBLIC_SITE_URL: "https://fallback.ezumo.kyosuke.dev",
         },
         resolve(tmp, "app"),
       );
       expect(fallbackRes.exitCode).toBe(0);
-      expect(fallbackRes.stdout).toBe("https://fallback.paper-sumo.kyosuke.dev");
+      expect(fallbackRes.stdout).toBe("https://fallback.ezumo.kyosuke.dev");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
