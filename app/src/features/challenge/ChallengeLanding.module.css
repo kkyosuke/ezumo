@@ -1,0 +1,144 @@
+.root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.topBadges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  padding: 2px 8px;
+  background-color: var(--sumo-gold-soft);
+  color: var(--sumo-ink);
+  border: 1.5px solid var(--sumo-border);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.yokoTag {
+  padding: 2px 8px;
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border: 1.5px solid var(--sumo-ink);
+  font-size: 0.75rem;
+  font-weight: 900;
+}
+
+.spotlight {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.dohyoBar {
+  width: 180px;
+  height: 10px;
+  background-color: var(--sumo-dohyo);
+  border: 1.5px solid var(--sumo-dohyo-edge);
+}
+
+.title {
+  margin: 4px 0 0;
+  font-family: var(--sumo-font-display);
+  font-size: 1.375rem;
+  font-weight: 900;
+}
+
+.meta {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--sumo-ink-muted);
+}
+
+.prompt {
+  margin: 0;
+  padding: 6px 10px;
+  background-color: var(--sumo-bg);
+  border: var(--sumo-soft-border);
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--sumo-vermilion-dk);
+}
+
+.primaryCta {
+  min-height: var(--sumo-cta-height);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow);
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.primaryMain {
+  font-size: 1.0625rem;
+  font-weight: 900;
+}
+
+.primarySub {
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+
+.subRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.subBtn {
+  min-height: var(--sumo-touch-min);
+  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--sumo-paper);
+  color: var(--sumo-ink);
+  border: var(--sumo-soft-border);
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.statusToast {
+  padding: 6px 10px;
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-align: center;
+  flex-shrink: 0;
+}

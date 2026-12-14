@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   playSumoSfx,
   readSoundEnabled,
@@ -10,17 +12,71 @@ import {
 import { SumoDialog } from "./SumoDialog";
 import styles from "./SumoShellControls.module.css";
 
+export const BEYA_READ_EVENT = "paper-sumo:beya-read";
+
 function getServerSoundSnapshot(): boolean {
   return true;
 }
 
 export function SumoShellControls() {
+  const pathname = usePathname();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [unreadDefenses, setUnreadDefenses] = useState(0);
   const soundEnabled = useSyncExternalStore(
     subscribeSoundPref,
     readSoundEnabled,
     getServerSoundSnapshot,
   );
+
+  // Lazily fetch unread offline defense count without blocking SSR or minting guest cookies
+  useEffect(() => {
+    const handleBeyaRead = () => {
+      setUnreadDefenses(0);
+    };
+    window.addEventListener(BEYA_READ_EVENT, handleBeyaRead);
+
+    // Avoid racing GET /api/me/beya against POST /api/me/beya mark-read on /my-beya
+    if (pathname === "/my-beya") {
+      return () => {
+        window.removeEventListener(BEYA_READ_EVENT, handleBeyaRead);
+      };
+    }
+
+    const controller = new AbortController();
+    let cleared = false;
+    const handleReadDuringFetch = () => {
+      cleared = true;
+    };
+    window.addEventListener(BEYA_READ_EVENT, handleReadDuringFetch);
+
+    void fetch("/api/me/beya", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: unknown) => {
+        if (
+          !cleared &&
+          data &&
+          typeof data === "object" &&
+          "unreadDefenses" in data &&
+          typeof (data as { unreadDefenses: unknown }).unreadDefenses === "number"
+        ) {
+          setUnreadDefenses(Math.max(0, (data as { unreadDefenses: number }).unreadDefenses));
+        }
+      })
+      .catch(() => {
+        // Non-blocking: never interrupt gameplay if badge fetch fails
+      });
+
+    return () => {
+      controller.abort();
+      window.removeEventListener(BEYA_READ_EVENT, handleBeyaRead);
+      window.removeEventListener(BEYA_READ_EVENT, handleReadDuringFetch);
+    };
+  }, [pathname]);
 
   const toggleSound = () => {
     const next = !soundEnabled;
@@ -32,6 +88,21 @@ export function SumoShellControls() {
 
   return (
     <div className={styles.controls}>
+      <Link
+        href="/my-beya"
+        prefetch={false}
+        className={styles.iconBtn}
+        aria-label={
+          unreadDefenses > 0 ? `マイ部屋（未読の留守番防衛 ${unreadDefenses}件）` : "マイ部屋"
+        }
+      >
+        <span>部屋</span>
+        {unreadDefenses > 0 ? (
+          <span className={styles.unreadBadge} data-testid="unread-defense-badge">
+            {unreadDefenses > 99 ? "99+" : unreadDefenses}
+          </span>
+        ) : null}
+      </Link>
       <button
         type="button"
         className={styles.iconBtn}
