@@ -1,4 +1,5 @@
 import { WEIGHT_CLASS_META } from "./inkPhysics";
+import { encodeQrCode, renderQrToCanvas } from "./qrCode";
 import { computeXWeightedLength } from "./siteUrl";
 import { drawRikishiThumbnail } from "./sumoCanvas";
 import type { MatchDetailDto } from "./types";
@@ -46,8 +47,12 @@ export function buildSumoShareText(match: MatchDetailDto): string {
 
 /**
  * Renders a 1280x720 high-contrast Washi/Sumi/Vermilion Result Card PNG Blob on client Canvas.
+ * When `challengeUrl` is supplied, embeds a crisp scannable QR code in the bottom-right footer.
  */
-export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob | null> {
+export async function renderResultCardPng(
+  match: MatchDetailDto,
+  challengeUrl?: string,
+): Promise<Blob | null> {
   if (typeof document === "undefined") {
     return null;
   }
@@ -103,7 +108,7 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
   }
 
   // East & West fighter cards
-  const cardY = match.isKinboshi ? 184 : 154;
+  const cardY = match.isKinboshi ? 180 : 148;
   const cardH = 380;
   const cardW = 410;
   const eastWon = match.winnerSide === "east";
@@ -179,14 +184,37 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
   ctx.fillText(`取組時間 ${(match.durationMs / 1000).toFixed(1)}秒`, width / 2, cardY + 242, 276);
   ctx.restore();
 
+  // Optional scannable QR code badge in bottom-right footer
+  let qrRendered = false;
+  if (challengeUrl) {
+    try {
+      const qrMatrix = encodeQrCode(challengeUrl);
+      const qrSize = 112;
+      const qrX = width - 48 - qrSize;
+      const qrY = height - 34 - qrSize;
+      ctx.save();
+      ctx.strokeStyle = "#1f1916";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(qrX - 3, qrY - 3, qrSize + 6, qrSize + 6);
+      renderQrToCanvas(ctx, qrMatrix, qrX, qrY, qrSize, { quietZoneModules: 2 });
+      ctx.restore();
+      qrRendered = true;
+    } catch {
+      qrRendered = false;
+    }
+  }
+
   // Footer
   ctx.fillStyle = "#544a42";
-  ctx.textAlign = "center";
+  ctx.textAlign = qrRendered ? "left" : "center";
   ctx.font = '800 24px "Hiragino Sans", sans-serif';
   ctx.fillText(
-    "指で描いた絵がそのまま物理演算で戦う！ 1タップで挑戦しよう",
-    width / 2,
-    height - 56,
+    qrRendered
+      ? "右のQRまたはリンクから1タップでこの力士に挑もう！"
+      : "指で描いた絵がそのまま物理演算で戦う！ 1タップで挑戦しよう",
+    qrRendered ? 56 : width / 2,
+    height - 62,
+    qrRendered ? width - 250 : width - 120,
   );
 
   return new Promise<Blob | null>((resolve) => {

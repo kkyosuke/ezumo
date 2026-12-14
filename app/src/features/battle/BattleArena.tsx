@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChallengeQrDialog } from "@/components/ChallengeQrDialog";
 import {
   type CheerParticle,
   interpolateReplayFrame,
@@ -100,6 +101,7 @@ export function BattleArena({
   const [exportingGif, setExportingGif] = useState(false);
   const [sharingX, setSharingX] = useState(false);
   const [nextLoading, setNextLoading] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   // Refs decoupled from React state so mobile URL-bar/orientation resizes never reset playback
   const stageDimsRef = useRef({ width: 320, height: 240 });
@@ -126,13 +128,13 @@ export function BattleArena({
     [shareText, challengeUrl],
   );
 
-  // Pre-render 1280x720 result card PNG once S6 result appears so X share opens inside the click gesture
+  // Pre-render 1280x720 result card PNG (with embedded challenge QR) once S6 result appears
   useEffect(() => {
     if (viewMode !== "result" || cachedCardPngRef.current) {
       return;
     }
     let cancelled = false;
-    void renderResultCardPng(match).then((blob) => {
+    void renderResultCardPng(match, challengeUrl).then((blob) => {
       if (!cancelled && blob) {
         cachedCardPngRef.current = blob;
       }
@@ -140,7 +142,7 @@ export function BattleArena({
     return () => {
       cancelled = true;
     };
-  }, [viewMode, match]);
+  }, [viewMode, match, challengeUrl]);
 
   // Measure responsive stage canvas into ref (never restarts rAF playback on viewport resize)
   useEffect(() => {
@@ -438,7 +440,7 @@ export function BattleArena({
     }
     setSharingX(true);
     try {
-      const pngBlob = cachedCardPngRef.current ?? (await renderResultCardPng(match));
+      const pngBlob = cachedCardPngRef.current ?? (await renderResultCardPng(match, challengeUrl));
       if (pngBlob) {
         cachedCardPngRef.current = pngBlob;
       }
@@ -674,10 +676,18 @@ export function BattleArena({
             <button
               type="button"
               className={styles.shareBtn}
+              onClick={() => setQrOpen(true)}
+              data-testid="open-qr-btn"
+            >
+              挑戦QR
+            </button>
+            <button
+              type="button"
+              className={styles.shareBtn}
               onClick={handleCopyChallenge}
               data-testid="copy-challenge-btn"
             >
-              挑戦状URL
+              URLコピー
             </button>
           </div>
 
@@ -709,6 +719,14 @@ export function BattleArena({
               番付トップへ
             </Link>
           </div>
+
+          <ChallengeQrDialog
+            open={qrOpen}
+            rikishiName={match.east.name}
+            rikishiId={match.east.id}
+            challengeUrl={challengeUrl}
+            onClose={() => setQrOpen(false)}
+          />
         </>
       )}
     </section>

@@ -81,9 +81,12 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
       expect(beyaRes?.headers().vary?.toLowerCase()).toContain("cookie");
       await assertU1Viewport(pageA);
       await pageA.getByRole("tab", { name: /自分の力士/ }).click();
-      await expect(
-        pageA.getByTestId("my-rikishi-row").filter({ hasText: "防衛テスト丸" }),
-      ).toBeVisible();
+      const myRow = pageA.getByTestId("my-rikishi-row").filter({ hasText: "防衛テスト丸" });
+      await expect(myRow).toBeVisible();
+      await myRow.getByTestId("beya-qr-btn").click();
+      await expect(pageA.getByTestId("challenge-qr-svg")).toBeVisible();
+      await expect(pageA.getByTestId("challenge-qr-url")).toContainText(challengePath);
+      await pageA.getByRole("button", { name: "閉じる" }).click();
 
       // 2. Player B (fresh unauthenticated context) opens S8 /c/<rikishiAId>
       const s8Res = await pageB.goto(challengePath);
@@ -95,6 +98,10 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
       await assertU1Viewport(pageB);
       const ctaBox = await pageB.getByTestId("challenge-accept-cta").boundingBox();
       expect(ctaBox?.height ?? 0).toBeGreaterThanOrEqual(64);
+      // Verify QR modal works on S8 Challenge LP too
+      await pageB.getByTestId("challenge-qr-btn").click();
+      await expect(pageB.getByTestId("challenge-qr-svg")).toBeVisible();
+      await pageB.getByRole("button", { name: "閉じる" }).click();
       // Visiting S8 as guest must NOT mint cookies
       expect(await ctxB.cookies()).toHaveLength(0);
 

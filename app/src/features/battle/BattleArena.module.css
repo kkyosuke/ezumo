@@ -230,18 +230,18 @@
 
 .shareRow {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .shareBtn {
   min-height: var(--sumo-touch-min);
-  padding: 4px 6px;
+  padding: 4px;
   background-color: var(--sumo-paper);
   color: var(--sumo-ink);
   border: var(--sumo-soft-border);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
