@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { RikishiPreview } from "@/components/RikishiPreview";
 import { BEYA_READ_EVENT } from "@/components/SumoShellControls";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
-import { buildChallengeUrl } from "@/lib/siteUrl";
+import { buildChallengeUrl, isSafeGoogleOAuthRedirectUrl } from "@/lib/siteUrl";
 import { playSumoSfx } from "@/lib/sumoAudio";
 import type { MyBeyaDto } from "@/lib/types";
 import styles from "./MyBeyaPanel.module.css";
@@ -13,38 +13,41 @@ import styles from "./MyBeyaPanel.module.css";
 interface MyBeyaPanelProps {
   readonly initialData: MyBeyaDto;
   readonly siteOrigin: string;
+  readonly lookupFailed?: boolean;
 }
 
 type BeyaTab = "defenses" | "rikishi" | "kinboshi";
 
-export function MyBeyaPanel({ initialData, siteOrigin }: MyBeyaPanelProps) {
+export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: MyBeyaPanelProps) {
   const [tab, setTab] = useState<BeyaTab>(
     initialData.defenseLogs.length > 0 || initialData.unreadDefenses > 0 ? "defenses" : "rikishi",
   );
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
-  // Mark unread offline defenses read once opened and notify header badge immediately
+  // Mark unread offline defenses read without aborting on quick navigation (keepalive)
   useEffect(() => {
     if (!initialData.authenticated || initialData.unreadDefenses <= 0) {
       return;
     }
-    const controller = new AbortController();
+    let active = true;
     void fetch("/api/me/beya", {
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
-      signal: controller.signal,
+      keepalive: true,
     })
       .then((res) => {
-        if (res.ok) {
+        if (res.ok && active) {
           window.dispatchEvent(new Event(BEYA_READ_EVENT));
         }
       })
       .catch(() => {
         // Non-blocking: retry naturally on next visit
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, [initialData.authenticated, initialData.unreadDefenses]);
 
   const handleCopyChallenge = async (rikishiId: string, name: string) => {
@@ -72,7 +75,11 @@ export function MyBeyaPanel({ initialData, siteOrigin }: MyBeyaPanelProps) {
         body: JSON.stringify({ provider: "google", callbackURL: "/my-beya" }),
       });
       const json = (await res.json().catch(() => null)) as { url?: unknown } | null;
-      if (res.ok && typeof json?.url === "string" && json.url.startsWith("https://")) {
+      if (
+        res.ok &&
+        typeof json?.url === "string" &&
+        isSafeGoogleOAuthRedirectUrl(json.url, window.location.origin)
+      ) {
         window.location.assign(json.url);
         return;
       }
@@ -108,6 +115,8 @@ export function MyBeyaPanel({ initialData, siteOrigin }: MyBeyaPanelProps) {
     }
   };
 
+  const activeTabId = `beya-tab-${tab}`;
+
   return (
     <section className={styles.root} aria-label="マイ部屋と留守番防衛ログ">
       <div className={styles.topBar}>
@@ -119,6 +128,12 @@ export function MyBeyaPanel({ initialData, siteOrigin }: MyBeyaPanelProps) {
           描く
         </Link>
       </div>
+
+      {lookupFailed ? (
+        <output className={styles.statusToast} aria-live="polite">
+          記録の読み込みに失敗しました。再読み込みすると復旧する場合があります
+        </output>
+      ) : null}
 
       <div
         className={`${styles.summaryCard} ${
@@ -139,27 +154,33 @@ export function MyBeyaPanel({ initialData, siteOrigin }: MyBeyaPanelProps) {
 
       <div className={styles.tabs} role="tablist" aria-label="マイ部屋カテゴリ">
         <button
+          id="beya-tab-defenses"
           type="button"
           role="tab"
           aria-selected={tab === "defenses"}
+          aria-controls="beya-tabpanel"
           className={`${styles.tabBtn} ${tab === "defenses" ? styles.tabBtnActive : ""}`}
           onClick={() => setTab("defenses")}
         >
           防衛ログ ({initialData.defenseLogs.length})
         </button>
         <button
+          id="beya-tab-rikishi"
           type="button"
           role="tab"
           aria-selected={tab === "rikishi"}
+          aria-controls="beya-tabpanel"
           className={`${styles.tabBtn} ${tab === "rikishi" ? styles.tabBtnActive : ""}`}
           onClick={() => setTab("rikishi")}
         >
           自分の力士 ({initialData.myRikishi.length})
         </button>
         <button
+          id="beya-tab-kinboshi"
           type="button"
           role="tab"
           aria-selected={tab === "kinboshi"}
+          aria-controls="beya-tabpanel"
           className={`${styles.tabBtn} ${tab === "kinboshi" ? styles.tabBtnActive : ""}`}
           onClick={() => setTab("kinboshi")}
         >
@@ -167,7 +188,7 @@ export function MyBeyaPanel({ initialData, siteOrigin }: MyBeyaPanelProps) {
         </button>
       </div>
 
-      <div className={styles.list}>
+      <div id="beya-tabpanel" role="tabpanel" aria-labelledby={activeTabId} className={styles.list}>
         {tab === "defenses" ? (
           initialData.defenseLogs.length === 0 ? (
             <div className={styles.emptyBox}>

@@ -1,20 +1,29 @@
 import type { MetadataRoute } from "next";
-import { buildPublicUrl } from "@/lib/siteUrl";
+import { headers } from "next/headers";
+import { buildPublicUrl, DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
+import { getServerRuntimeEnv } from "@/server/env";
+import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const [env, headerStore] = await Promise.all([getServerRuntimeEnv(), headers()]);
+  const origin =
+    env.betterAuthUrl ?? resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
+
   return [
     {
-      url: buildPublicUrl("/"),
+      url: buildPublicUrl("/", origin),
       changeFrequency: "hourly",
       priority: 1.0,
     },
     {
-      url: buildPublicUrl("/banzuke"),
+      url: buildPublicUrl("/banzuke", origin),
       changeFrequency: "hourly",
       priority: 0.9,
     },
     {
-      url: buildPublicUrl("/draw"),
+      url: buildPublicUrl("/draw", origin),
       changeFrequency: "weekly",
       priority: 0.8,
     },

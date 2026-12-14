@@ -4,14 +4,16 @@ import { MyBeyaPanel } from "@/features/beya/MyBeyaPanel";
 import { DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
 import type { MyBeyaDto } from "@/lib/types";
 import { getActiveSessionFromHeaders } from "@/server/auth";
+import { getServerRuntimeEnv } from "@/server/env";
 import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
 import { getMyBeya } from "@/server/sumo/service";
 
 export const dynamic = "force-dynamic";
 
 export default async function MyBeyaPage() {
-  const headerStore = await headers();
-  const origin = resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
+  const [env, headerStore] = await Promise.all([getServerRuntimeEnv(), headers()]);
+  const origin =
+    env.betterAuthUrl ?? resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
   const lookup = await getActiveSessionFromHeaders(headerStore);
 
   let beya: MyBeyaDto = {
@@ -36,7 +38,7 @@ export default async function MyBeyaPage() {
 
   return (
     <SumoShell>
-      <MyBeyaPanel initialData={beya} siteOrigin={origin} />
+      <MyBeyaPanel initialData={beya} siteOrigin={origin} lookupFailed={lookup.lookupFailed} />
     </SumoShell>
   );
 }
