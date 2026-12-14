@@ -84,7 +84,7 @@ export function buildHomeOgImageUrl(origin?: string): string {
 
 export function buildRikishiOgImageUrl(rikishiId: string, origin?: string): string {
   const safeId = encodeURIComponent(rikishiId.trim());
-  return buildPublicUrl(`/og/${safeId}`, origin);
+  return buildPublicUrl(`/og/${safeId}.png`, origin);
 }
 
 /**

@@ -48,7 +48,7 @@ describe("siteUrl", () => {
       "https://paper-sumo.kyosuke.dev/og-home.png",
     );
     expect(buildRikishiOgImageUrl("rikishi_123", "https://paper-sumo.kyosuke.dev")).toBe(
-      "https://paper-sumo.kyosuke.dev/og/rikishi_123",
+      "https://paper-sumo.kyosuke.dev/og/rikishi_123.png",
     );
 
     const intent = buildXShareIntentUrl({

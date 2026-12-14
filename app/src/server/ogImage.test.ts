@@ -105,10 +105,15 @@ describe("server/ogImage PNG encoder", () => {
     expect(decoded.colorType).toBe(2);
     expect(Buffer.compare(decoded.rgb, expectedRgb)).toBe(0);
 
-    // Ensure committed static public/og-home.png stays byte-identical to generator output
+    // Verify committed static public/og-home.png via decoded RGB pixel parity (independent of zlib implementation differences)
     const staticAssetPath = resolve(import.meta.dir, "../../public/og-home.png");
-    const committedBytes = readFileSync(staticAssetPath);
-    expect(Buffer.compare(committedBytes, png)).toBe(0);
+    const committedBytes = new Uint8Array(readFileSync(staticAssetPath));
+    const committedDecoded = parseAndVerifyPng(committedBytes);
+    expect(committedDecoded.width).toBe(OG_WIDTH);
+    expect(committedDecoded.height).toBe(OG_HEIGHT);
+    expect(committedDecoded.bitDepth).toBe(8);
+    expect(committedDecoded.colorType).toBe(2);
+    expect(Buffer.compare(committedDecoded.rgb, expectedRgb)).toBe(0);
   });
 
   test("encodes dynamic rikishi OGP PNG accurately and rejects malformed RGB buffers", () => {

@@ -96,7 +96,7 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
       const ogUrl = await pageB.locator('meta[property="og:url"]').getAttribute("content");
       expect(ogUrl).toBe(`http://127.0.0.1:8788${challengePath}`);
       const rikishiId = challengePath.replace(/^\/c\//, "");
-      const expectedOgImage = `http://127.0.0.1:8788/og/${rikishiId}`;
+      const expectedOgImage = `http://127.0.0.1:8788/og/${rikishiId}.png`;
       await expect(pageB.locator('meta[property="og:image"]')).toHaveAttribute(
         "content",
         expectedOgImage,
@@ -105,7 +105,7 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
         "content",
         "summary_large_image",
       );
-      const dynamicOgRes = await pageB.request.get(`/og/${rikishiId}`);
+      const dynamicOgRes = await pageB.request.get(`/og/${rikishiId}.png`);
       expect(dynamicOgRes.status()).toBe(200);
       expect(dynamicOgRes.headers()["content-type"]).toContain("image/png");
       expect(dynamicOgRes.headers()["cache-control"]).toContain("public");
@@ -182,13 +182,17 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
     expect(missing?.status()).toBe(404);
     await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
 
-    const missingOg = await request.get("/og/nonexistent_rikishi_999");
+    const missingOg = await request.get("/og/nonexistent_rikishi_999.png");
     expect(missingOg.status()).toBe(404);
     expect(missingOg.headers()["cache-control"]).toContain("no-store");
 
     const invalidOg = await request.get("/og/bad.id!");
     expect(invalidOg.status()).toBe(400);
     expect(invalidOg.headers()["cache-control"]).toContain("no-store");
+
+    const doubleExtOg = await request.get("/og/bad.png.png");
+    expect(doubleExtOg.status()).toBe(400);
+    expect(doubleExtOg.headers()["cache-control"]).toContain("no-store");
 
     const manifestRes = await request.get("/manifest.webmanifest");
     expect(manifestRes.status()).toBe(200);

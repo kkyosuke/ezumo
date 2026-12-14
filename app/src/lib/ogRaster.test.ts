@@ -79,8 +79,8 @@ describe("ogRaster (zero-dep 1200x630 OGP RGB rasterizer)", () => {
     expect(yokoImg.width).toBe(OG_WIDTH);
     expect(yokoImg.height).toBe(OG_HEIGHT);
     expect(yokoImg.rgb.length).toBe(OG_WIDTH * OG_HEIGHT * 3);
-    // Gold Yokozuna & bright star pixels must appear
-    expect(hasPixelColor(yokoImg.rgb, [201, 138, 28])).toBe(true);
+    // Gold Yokozuna (#9e6608) & bright star pixels must appear
+    expect(hasPixelColor(yokoImg.rgb, [158, 102, 8])).toBe(true);
     expect(hasPixelColor(yokoImg.rgb, [247, 208, 96])).toBe(true);
 
     const blueLight = makeSampleRikishi({
@@ -99,6 +99,74 @@ describe("ogRaster (zero-dep 1200x630 OGP RGB rasterizer)", () => {
     expect(hasPixelColor(blueImg.rgb, [21, 101, 192])).toBe(true);
     expect(hasPixelColor(blueImg.rgb, [46, 125, 50])).toBe(true); // Light class emerald badge
     expect(Buffer.compare(yokoImg.rgb, blueImg.rgb)).not.toBe(0);
+
+    // Horizontal single-line rikishi must ground directly above the dohyo floor (y = 474, stroke center ~461)
+    let blueMinY = OG_HEIGHT;
+    let blueMaxY = 0;
+    for (let y = 136; y < 474; y += 1) {
+      for (let x = 46; x < 656; x += 1) {
+        const idx = (y * OG_WIDTH + x) * 3;
+        if (
+          blueImg.rgb[idx] === 21 &&
+          blueImg.rgb[idx + 1] === 101 &&
+          blueImg.rgb[idx + 2] === 192
+        ) {
+          if (y < blueMinY) blueMinY = y;
+          if (y > blueMaxY) blueMaxY = y;
+        }
+      }
+    }
+    expect(blueMaxY).toBeGreaterThanOrEqual(462);
+    expect(blueMaxY).toBeLessThanOrEqual(474);
+    expect(blueMinY).toBeGreaterThanOrEqual(448);
+
+    // Vertical thin stick rikishi must be centered horizontally in the stage (stage center x = 351)
+    const verticalRed = makeSampleRikishi({
+      weightClass: "light",
+      strokes: [
+        {
+          mat: "red",
+          pts: [
+            [40, 60],
+            [40, 200],
+          ],
+        },
+      ],
+    });
+    const vertImg = renderRikishiOgRgb(verticalRed);
+    let redMinX = OG_WIDTH;
+    let redMaxX = 0;
+    for (let y = 198; y < 474; y += 1) {
+      for (let x = 46; x < 656; x += 1) {
+        const idx = (y * OG_WIDTH + x) * 3;
+        if (
+          vertImg.rgb[idx] === 198 &&
+          vertImg.rgb[idx + 1] === 40 &&
+          vertImg.rgb[idx + 2] === 40
+        ) {
+          if (x < redMinX) redMinX = x;
+          if (x > redMaxX) redMaxX = x;
+        }
+      }
+    }
+    const redCenterX = (redMinX + redMaxX) / 2;
+    expect(Math.abs(redCenterX - 351)).toBeLessThanOrEqual(2);
+
+    // Defensive cap: oversized legacy stroke payload (40 strokes x 120 pts) must complete swiftly
+    const oversized = makeSampleRikishi({
+      weightClass: "heavy",
+      strokes: Array.from({ length: 40 }, () => ({
+        mat: "black" as const,
+        pts: Array.from(
+          { length: 120 },
+          (_, i) => [20 + (i * 200) / 119, 20 + (i % 2) * 200] as const,
+        ),
+      })),
+    });
+    const startMs = performance.now();
+    const oversizedImg = renderRikishiOgRgb(oversized);
+    expect(performance.now() - startMs).toBeLessThan(250);
+    expect(oversizedImg.rgb.length).toBe(OG_WIDTH * OG_HEIGHT * 3);
 
     const heavyEmpty = makeSampleRikishi({
       weightClass: "heavy",

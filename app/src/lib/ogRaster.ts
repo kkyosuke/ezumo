@@ -1,4 +1,4 @@
-import { DRAW_CANVAS_SIZE } from "./inkPhysics";
+import { MAX_TOTAL_SEGMENTS } from "./inkPhysics";
 import { SEED_RIKISHI_DEFINITIONS } from "./seedRikishi";
 import type { InkMaterial, InkStroke, RikishiPublicDto, WeightClass } from "./types";
 
@@ -20,7 +20,7 @@ const COLOR_BORDER_MUTED: RgbColor = [212, 195, 163];
 const COLOR_SUMI: RgbColor = [31, 25, 22]; // #1f1916
 const COLOR_TEXT_SUB: RgbColor = [84, 74, 66]; // #544a42
 const COLOR_VERMILION: RgbColor = [198, 40, 40]; // #c62828
-const COLOR_GOLD: RgbColor = [201, 138, 28]; // #c98a1c
+const COLOR_GOLD: RgbColor = [158, 102, 8]; // #9e6608 (WCAG AA >= 4.6:1 with #fffdf7)
 const COLOR_GOLD_BRIGHT: RgbColor = [247, 208, 96]; // #f7d060
 const COLOR_INDIGO: RgbColor = [21, 101, 192]; // #1565c0
 const COLOR_EMERALD: RgbColor = [46, 125, 50]; // #2e7d32
@@ -178,6 +178,24 @@ class RgbSurface {
       return;
     }
     const [r, g, b] = color;
+    const spanPx = x1 - x0;
+    const rows = y1 - y0;
+    // Use native memcpy via TypedArray.set() for multi-row fills (>= 4 rows)
+    if (rows >= 4 && spanPx >= 16) {
+      const rowBuf = new Uint8Array(spanPx * 3);
+      for (let i = 0; i < rowBuf.length; i += 3) {
+        rowBuf[i] = r;
+        rowBuf[i + 1] = g;
+        rowBuf[i + 2] = b;
+      }
+      const stride = this.width * 3;
+      let offset = (y0 * this.width + x0) * 3;
+      for (let py = y0; py < y1; py += 1) {
+        this.data.set(rowBuf, offset);
+        offset += stride;
+      }
+      return;
+    }
     for (let py = y0; py < y1; py += 1) {
       let idx = (py * this.width + x0) * 3;
       for (let px = x0; px < x1; px += 1) {
@@ -199,21 +217,31 @@ class RgbSurface {
 
   fillCircle(cx: number, cy: number, radius: number, color: RgbColor, alpha = 1): void {
     const r = Math.max(0.5, radius);
-    const x0 = Math.max(0, Math.floor(cx - r - 1));
-    const y0 = Math.max(0, Math.floor(cy - r - 1));
-    const x1 = Math.min(this.width - 1, Math.ceil(cx + r + 1));
-    const y1 = Math.min(this.height - 1, Math.ceil(cy + r + 1));
+    const outerR = r + 0.5;
+    const innerR = Math.max(0, r - 0.5);
+    const outerRSq = outerR * outerR;
+    const innerRSq = innerR * innerR;
+    const x0 = Math.max(0, Math.floor(cx - outerR));
+    const y0 = Math.max(0, Math.floor(cy - outerR));
+    const x1 = Math.min(this.width - 1, Math.ceil(cx + outerR));
+    const y1 = Math.min(this.height - 1, Math.ceil(cy + outerR));
 
     for (let py = y0; py <= y1; py += 1) {
       const dy = py + 0.5 - cy;
+      const dySq = dy * dy;
+      if (dySq >= outerRSq) {
+        continue;
+      }
       for (let px = x0; px <= x1; px += 1) {
         const dx = px + 0.5 - cx;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= r - 0.5) {
+        const distSq = dx * dx + dySq;
+        if (distSq >= outerRSq) {
+          continue;
+        }
+        if (distSq <= innerRSq) {
           this.blendPixel(px, py, color, alpha);
-        } else if (dist < r + 0.5) {
-          const cov = r + 0.5 - dist;
-          this.blendPixel(px, py, color, cov * alpha);
+        } else {
+          this.blendPixel(px, py, color, (outerR - Math.sqrt(distSq)) * alpha);
         }
       }
     }
@@ -229,30 +257,64 @@ class RgbSurface {
     alpha = 1,
   ): void {
     const r = Math.max(0.75, radius);
-    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - r - 1));
-    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - r - 1));
-    const x1 = Math.min(this.width - 1, Math.ceil(Math.max(ax, bx) + r + 1));
-    const y1 = Math.min(this.height - 1, Math.ceil(Math.max(ay, by) + r + 1));
+    const outerR = r + 0.5;
+    const innerR = Math.max(0, r - 0.5);
+    const outerRSq = outerR * outerR;
+    const innerRSq = innerR * innerR;
+
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - outerR));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - outerR));
+    const x1 = Math.min(this.width - 1, Math.ceil(Math.max(ax, bx) + outerR));
+    const y1 = Math.min(this.height - 1, Math.ceil(Math.max(ay, by) + outerR));
 
     const vx = bx - ax;
     const vy = by - ay;
     const lenSq = vx * vx + vy * vy;
+    const hasLength = lenSq >= 1e-6;
+    const invLenSq = hasLength ? 1 / lenSq : 0;
+    const hasVerticalSpan = Math.abs(vy) >= 1e-6;
+    const invVy = hasVerticalSpan ? 1 / vy : 0;
 
     for (let py = y0; py <= y1; py += 1) {
       const pcy = py + 0.5;
-      for (let px = x0; px <= x1; px += 1) {
-        const pcx = px + 0.5;
-        let dist: number;
-        if (lenSq < 1e-6) {
-          dist = Math.hypot(pcx - ax, pcy - ay);
-        } else {
-          const t = Math.max(0, Math.min(1, ((pcx - ax) * vx + (pcy - ay) * vy) / lenSq));
-          dist = Math.hypot(pcx - (ax + t * vx), pcy - (ay + t * vy));
+      let rowX0 = x0;
+      let rowX1 = x1;
+      if (hasVerticalSpan) {
+        const tA = (pcy - outerR - ay) * invVy;
+        const tB = (pcy + outerR - ay) * invVy;
+        const tLo = Math.max(0, Math.min(tA, tB));
+        const tHi = Math.min(1, Math.max(tA, tB));
+        if (tLo > tHi) {
+          continue;
         }
-        if (dist <= r - 0.5) {
+        const segXLo = ax + tLo * vx;
+        const segXHi = ax + tHi * vx;
+        rowX0 = Math.max(x0, Math.floor(Math.min(segXLo, segXHi) - outerR));
+        rowX1 = Math.min(x1, Math.ceil(Math.max(segXLo, segXHi) + outerR));
+      }
+
+      const relY = pcy - ay;
+      const projY = relY * vy;
+      for (let px = rowX0; px <= rowX1; px += 1) {
+        const relX = px + 0.5 - ax;
+        let distSq: number;
+        if (!hasLength) {
+          distSq = relX * relX + relY * relY;
+        } else {
+          let t = (relX * vx + projY) * invLenSq;
+          if (t < 0) t = 0;
+          else if (t > 1) t = 1;
+          const dx = relX - t * vx;
+          const dy = relY - t * vy;
+          distSq = dx * dx + dy * dy;
+        }
+        if (distSq >= outerRSq) {
+          continue;
+        }
+        if (distSq <= innerRSq) {
           this.blendPixel(px, py, color, alpha);
-        } else if (dist < r + 0.5) {
-          this.blendPixel(px, py, color, (r + 0.5 - dist) * alpha);
+        } else {
+          this.blendPixel(px, py, color, (outerR - Math.sqrt(distSq)) * alpha);
         }
       }
     }
@@ -396,61 +458,100 @@ function drawRikishiStrokesOnStage(
     return;
   }
 
-  let minX = DRAW_CANVAS_SIZE;
-  let minY = DRAW_CANVAS_SIZE;
-  let maxX = 0;
-  let maxY = 0;
-  let hasPts = false;
+  // Collect up to MAX_TOTAL_SEGMENTS segments defensively so malformed/legacy DB JSON stays O(1) bounded
+  const segments: {
+    readonly color: RgbColor;
+    readonly ax: number;
+    readonly ay: number;
+    readonly bx: number;
+    readonly by: number;
+  }[] = [];
 
-  for (const stroke of strokes) {
-    for (const [px, py] of stroke.pts) {
-      hasPts = true;
-      if (px < minX) minX = px;
-      if (px > maxX) maxX = px;
-      if (py < minY) minY = py;
-      if (py > maxY) maxY = py;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+
+  outer: for (const stroke of strokes) {
+    const color = INK_RGB[stroke.mat] ?? COLOR_SUMI;
+    for (let i = 1; i < stroke.pts.length; i += 1) {
+      const p0 = stroke.pts[i - 1]!;
+      const p1 = stroke.pts[i]!;
+      if (
+        !Number.isFinite(p0[0]) ||
+        !Number.isFinite(p0[1]) ||
+        !Number.isFinite(p1[0]) ||
+        !Number.isFinite(p1[1])
+      ) {
+        continue;
+      }
+      if (p0[0] < minX) minX = p0[0];
+      if (p0[0] > maxX) maxX = p0[0];
+      if (p0[1] < minY) minY = p0[1];
+      if (p0[1] > maxY) maxY = p0[1];
+      if (p1[0] < minX) minX = p1[0];
+      if (p1[0] > maxX) maxX = p1[0];
+      if (p1[1] < minY) minY = p1[1];
+      if (p1[1] > maxY) maxY = p1[1];
+
+      segments.push({ color, ax: p0[0], ay: p0[1], bx: p1[0], by: p1[1] });
+      if (segments.length >= MAX_TOTAL_SEGMENTS) {
+        break outer;
+      }
     }
   }
-  if (!hasPts) {
+
+  if (segments.length === 0) {
+    surface.fillCircle(
+      box.x + box.width / 2,
+      box.y + box.height * 0.55,
+      Math.min(box.width, box.height) * 0.25,
+      COLOR_BORDER_MUTED,
+    );
     return;
   }
 
-  const spanX = Math.max(24, maxX - minX);
-  const spanY = Math.max(24, maxY - minY);
+  const actualW = maxX - minX;
+  const actualH = maxY - minY;
   const pad = box.strokeRadius * 2 + 12;
   const availW = Math.max(24, box.width - pad * 2);
   const availH = Math.max(24, box.height - pad * 2);
-  const scale = Math.min(availW / spanX, availH / spanY);
+  // Clamp denominator only so single horizontal/vertical lines still center & ground accurately
+  const scale = Math.min(availW / Math.max(24, actualW), availH / Math.max(24, actualH));
 
-  const drawnW = spanX * scale;
-  const drawnH = spanY * scale;
+  const drawnW = actualW * scale;
+  const drawnH = actualH * scale;
   const offsetX = box.x + (box.width - drawnW) / 2;
-  // Ground the rikishi feet nicely onto the dohyo floor line
-  const offsetY = box.y + box.height - pad * 0.55 - drawnH;
+  // Ground the lowest stroke edge cleanly onto the dohyo floor line
+  const offsetY = box.y + box.height - box.strokeRadius - 5 - drawnH;
 
-  const mapPoint = (pt: readonly [number, number]): readonly [number, number] => {
-    const nx = box.flipX ? maxX - pt[0] : pt[0] - minX;
-    const ny = pt[1] - minY;
-    return [offsetX + nx * scale, offsetY + ny * scale];
-  };
+  const mapX = (px: number): number => offsetX + (box.flipX ? maxX - px : px - minX) * scale;
+  const mapY = (py: number): number => offsetY + (py - minY) * scale;
 
   // Subtle drop shadow directly under strokes
-  for (const stroke of strokes) {
-    for (let i = 1; i < stroke.pts.length; i += 1) {
-      const [ax, ay] = mapPoint(stroke.pts[i - 1]!);
-      const [bx, by] = mapPoint(stroke.pts[i]!);
-      surface.drawCapsule(ax + 4, ay + 5, bx + 4, by + 5, box.strokeRadius, COLOR_SUMI, 0.14);
-    }
+  for (const seg of segments) {
+    surface.drawCapsule(
+      mapX(seg.ax) + 4,
+      mapY(seg.ay) + 5,
+      mapX(seg.bx) + 4,
+      mapY(seg.by) + 5,
+      box.strokeRadius,
+      COLOR_SUMI,
+      0.14,
+    );
   }
 
   // Ink strokes in exact material color
-  for (const stroke of strokes) {
-    const color = INK_RGB[stroke.mat] ?? COLOR_SUMI;
-    for (let i = 1; i < stroke.pts.length; i += 1) {
-      const [ax, ay] = mapPoint(stroke.pts[i - 1]!);
-      const [bx, by] = mapPoint(stroke.pts[i]!);
-      surface.drawCapsule(ax, ay, bx, by, box.strokeRadius, color, 1);
-    }
+  for (const seg of segments) {
+    surface.drawCapsule(
+      mapX(seg.ax),
+      mapY(seg.ay),
+      mapX(seg.bx),
+      mapY(seg.by),
+      box.strokeRadius,
+      seg.color,
+      1,
+    );
   }
 }
 
