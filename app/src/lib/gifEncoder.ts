@@ -90,7 +90,7 @@ function encodeLzw(indices: Uint8Array, minCodeSize: number): Uint8Array {
   const endCode = clearCode + 1;
   const maxTableSize = 4096;
 
-  // Flat hash-free prefix+suffix table using typed arrays (key = (prefix << 8) | pixel)
+  // Prefix+pixel dictionary keyed by (prefix << 8) | pixel, cleared at 4096 entries
   const dict = new Map<number, number>();
   const subBlockBytes: number[] = [];
   let bitBuffer = 0;
