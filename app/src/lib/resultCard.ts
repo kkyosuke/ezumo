@@ -1,5 +1,6 @@
 import { WEIGHT_CLASS_META } from "./inkPhysics";
-import { computeXWeightedLength } from "./siteUrl";
+import { encodeQrCode, renderQrToCanvas } from "./qrCode";
+import { computeXWeightedLength, normalizePublicUrl } from "./siteUrl";
 import { drawRikishiThumbnail } from "./sumoCanvas";
 import type { MatchDetailDto } from "./types";
 
@@ -46,8 +47,12 @@ export function buildSumoShareText(match: MatchDetailDto): string {
 
 /**
  * Renders a 1280x720 high-contrast Washi/Sumi/Vermilion Result Card PNG Blob on client Canvas.
+ * When a valid public `challengeUrl` is supplied, embeds an ISO-compliant scannable QR badge in the footer.
  */
-export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob | null> {
+export async function renderResultCardPng(
+  match: MatchDetailDto,
+  challengeUrl?: string,
+): Promise<Blob | null> {
   if (typeof document === "undefined") {
     return null;
   }
@@ -102,9 +107,9 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
     ctx.fillText("★ 金星獲得！無敗横綱を歴史上初撃破 ★", width / 2, 134);
   }
 
-  // East & West fighter cards
-  const cardY = match.isKinboshi ? 184 : 154;
-  const cardH = 380;
+  // East & West fighter cards (bottom <= 546px even with Kinboshi ribbon -> clean gap above 124px QR)
+  const cardY = match.isKinboshi ? 172 : 144;
+  const cardH = 374;
   const cardW = 410;
   const eastWon = match.winnerSide === "east";
 
@@ -137,16 +142,16 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
     const tCtx = thumb.getContext("2d");
     if (tCtx) {
       drawRikishiThumbnail(tCtx, 240, 240, rikishi.strokes, { mirrorX, padding: 14 });
-      ctx.drawImage(thumb, x + (cardW - 220) / 2, cardY + 52, 220, 220);
+      ctx.drawImage(thumb, x + (cardW - 216) / 2, cardY + 50, 216, 216);
     }
 
     // Dohyo underline
     ctx.fillStyle = "#c9ab78";
-    ctx.fillRect(x + 48, cardY + 272, cardW - 96, 12);
+    ctx.fillRect(x + 48, cardY + 266, cardW - 96, 12);
 
     ctx.fillStyle = "#1f1916";
     ctx.font = '900 30px "Hiragino Mincho ProN", "Yu Mincho", serif';
-    ctx.fillText(rikishi.name, x + cardW / 2, cardY + 314, cardW - 24);
+    ctx.fillText(rikishi.name, x + cardW / 2, cardY + 308, cardW - 24);
 
     ctx.fillStyle = "#544a42";
     ctx.font = '700 20px "Hiragino Sans", sans-serif';
@@ -154,7 +159,7 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
       rikishi.currentStreak > 1
         ? `作: ${rikishi.authorName} · ${rikishi.currentStreak}連勝中`
         : `作: ${rikishi.authorName} · 勝率${rikishi.winRate}%`;
-    ctx.fillText(sub, x + cardW / 2, cardY + 350, cardW - 24);
+    ctx.fillText(sub, x + cardW / 2, cardY + 344, cardW - 24);
     ctx.restore();
   };
 
@@ -166,27 +171,53 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
   ctx.fillStyle = "#c62828";
   ctx.strokeStyle = "#1f1916";
   ctx.lineWidth = 5;
-  ctx.fillRect(width / 2 - 150, cardY + 110, 300, 152);
-  ctx.strokeRect(width / 2 - 150, cardY + 110, 300, 152);
+  ctx.fillRect(width / 2 - 150, cardY + 108, 300, 152);
+  ctx.strokeRect(width / 2 - 150, cardY + 108, 300, 152);
 
   ctx.fillStyle = "#fffdf7";
   ctx.textAlign = "center";
   ctx.font = '900 22px "Hiragino Sans", sans-serif';
-  ctx.fillText("決まり手", width / 2, cardY + 144);
+  ctx.fillText("決まり手", width / 2, cardY + 142);
   ctx.font = '900 50px "Hiragino Mincho ProN", "Yu Mincho", serif';
-  ctx.fillText(match.kimarite, width / 2, cardY + 202, 276);
+  ctx.fillText(match.kimarite, width / 2, cardY + 200, 276);
   ctx.font = '800 20px "Hiragino Sans", sans-serif';
-  ctx.fillText(`取組時間 ${(match.durationMs / 1000).toFixed(1)}秒`, width / 2, cardY + 242, 276);
+  ctx.fillText(`取組時間 ${(match.durationMs / 1000).toFixed(1)}秒`, width / 2, cardY + 240, 276);
   ctx.restore();
+
+  // Optional scannable QR code badge in bottom-right footer (ISO 4-module quiet zone + crisp 3px modules on V4)
+  let qrRendered = false;
+  const safeChallengeUrl = challengeUrl ? normalizePublicUrl(challengeUrl) : null;
+  if (safeChallengeUrl) {
+    try {
+      const qrMatrix = encodeQrCode(safeChallengeUrl);
+      const qrSize = 124;
+      const qrX = width - 46 - qrSize;
+      const qrY = height - 28 - qrSize;
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(qrX - 4, qrY - 4, qrSize + 8, qrSize + 8);
+      renderQrToCanvas(ctx, qrMatrix, qrX, qrY, qrSize, { quietZoneModules: 4 });
+      ctx.strokeStyle = "#1f1916";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(qrX - 4, qrY - 4, qrSize + 8, qrSize + 8);
+      ctx.restore();
+      qrRendered = true;
+    } catch {
+      qrRendered = false;
+    }
+  }
 
   // Footer
   ctx.fillStyle = "#544a42";
-  ctx.textAlign = "center";
+  ctx.textAlign = qrRendered ? "left" : "center";
   ctx.font = '800 24px "Hiragino Sans", sans-serif';
   ctx.fillText(
-    "指で描いた絵がそのまま物理演算で戦う！ 1タップで挑戦しよう",
-    width / 2,
-    height - 56,
+    qrRendered
+      ? "右のQRまたはリンクから1タップでこの力士に挑もう！"
+      : "指で描いた絵がそのまま物理演算で戦う！ 1タップで挑戦しよう",
+    qrRendered ? 56 : width / 2,
+    height - 62,
+    qrRendered ? width - 260 : width - 120,
   );
 
   return new Promise<Blob | null>((resolve) => {

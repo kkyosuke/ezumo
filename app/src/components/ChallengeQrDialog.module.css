@@ -1,0 +1,89 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.caption {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--sumo-ink);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.qrFrame {
+  width: 216px;
+  height: 216px;
+  padding: 6px;
+  background-color: var(--sumo-white);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qrSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.urlBox {
+  width: 100%;
+  padding: 6px 8px;
+  background-color: var(--sumo-bg);
+  border: var(--sumo-soft-border);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--sumo-ink-muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.actionBtn {
+  min-height: var(--sumo-touch-min);
+  padding: 6px 8px;
+  background-color: var(--sumo-bg);
+  color: var(--sumo-ink);
+  border: var(--sumo-frame-border);
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.actionBtnPrimary {
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+}
+
+.actionBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.statusMsg {
+  width: 100%;
+  padding: 6px 10px;
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.errorText {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--sumo-vermilion);
+  font-weight: 800;
+}

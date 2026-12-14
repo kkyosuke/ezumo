@@ -123,6 +123,26 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
     expect(parsedIntent.searchParams.get("url")).toMatch(/\/c\/rk_/);
     expect(intentUrl).not.toContain("session");
 
+    // Open Challenge QR modal on S6 result, verify scannable SVG QR, U1 layout, & downloadable PNG card
+    await page.getByTestId("open-qr-btn").click();
+    const qrSvg = page.getByTestId("challenge-qr-svg");
+    await expect(qrSvg).toBeVisible();
+    await assertU1Viewport(page);
+    const qrPathD = await qrSvg.locator("path").getAttribute("d");
+    expect(qrPathD?.length ?? 0).toBeGreaterThan(80);
+    const [qrPngDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByTestId("challenge-qr-download-btn").click(),
+    ]);
+    expect(qrPngDownload.suggestedFilename()).toMatch(/^paper-sumo-qr-rk_.*\.png$/);
+    const qrPngPath = await qrPngDownload.path();
+    if (qrPngPath) {
+      const qrBuf = await readFile(qrPngPath);
+      expect(qrBuf.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    }
+    await page.getByRole("button", { name: "閉じる" }).click();
+    await expect(qrSvg).toBeHidden();
+
     // Trigger X share -> downloads 1280x720 PNG card cleanly without crashing
     const [pngDownload] = await Promise.all([page.waitForEvent("download"), shareBtn.click()]);
     expect(pngDownload.suggestedFilename()).toMatch(/^paper-sumo-card-mt_.*\.png$/);
