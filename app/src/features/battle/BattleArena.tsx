@@ -8,6 +8,7 @@ import {
   interpolateReplayFrame,
   renderBattleStageFrame,
 } from "@/lib/battleStageCanvas";
+import { BRAND_DOWNLOAD_PREFIX, BRAND_HASHTAGS, BRAND_NAME } from "@/lib/brand";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import { buildSumoShareText, renderResultCardPng } from "@/lib/resultCard";
 import { buildChallengeUrl, buildXShareIntentUrl } from "@/lib/siteUrl";
@@ -121,7 +122,7 @@ export function BattleArena({
       buildXShareIntentUrl({
         text: shareText,
         url: challengeUrl,
-        hashtags: ["イラスト相撲"],
+        hashtags: BRAND_HASHTAGS,
       }),
     [shareText, challengeUrl],
   );
@@ -422,7 +423,7 @@ export function BattleArena({
         announceStatus("GIFの書き出しに失敗しました");
         return;
       }
-      triggerBlobDownload(blob, `paper-sumo-${match.id}.gif`);
+      triggerBlobDownload(blob, `${BRAND_DOWNLOAD_PREFIX}-${match.id}.gif`);
       const kb = Math.max(1, Math.round(blob.size / 1024));
       announceStatus(`決定的瞬間GIFを保存しました（${kb}KB）`);
     } catch {
@@ -444,14 +445,16 @@ export function BattleArena({
       }
 
       if (pngBlob && typeof navigator !== "undefined" && typeof navigator.share === "function") {
-        const pngFile = new File([pngBlob], `paper-sumo-${match.id}.png`, { type: "image/png" });
+        const pngFile = new File([pngBlob], `${BRAND_DOWNLOAD_PREFIX}-${match.id}.png`, {
+          type: "image/png",
+        });
         const canShareFiles =
           typeof navigator.canShare === "function" && navigator.canShare({ files: [pngFile] });
         if (canShareFiles) {
           try {
             await navigator.share({
               files: [pngFile],
-              text: `${shareText} #イラスト相撲`,
+              text: `${shareText} #${BRAND_NAME}`,
               url: challengeUrl,
             });
             announceStatus("共有シートを開きました");
@@ -466,7 +469,7 @@ export function BattleArena({
       }
 
       if (pngBlob) {
-        triggerBlobDownload(pngBlob, `paper-sumo-card-${match.id}.png`);
+        triggerBlobDownload(pngBlob, `${BRAND_DOWNLOAD_PREFIX}-card-${match.id}.png`);
       }
       const opened = openXIntentSafely(xIntentUrl);
       if (opened) {

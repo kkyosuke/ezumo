@@ -1,3 +1,10 @@
+import {
+  BRAND_NAME,
+  BRAND_STAMP_CHAR,
+  BRAND_SUBTITLE,
+  EZUMO_WORDMARK_GLYPHS,
+  EZUMO_WORDMARK_RAW_WIDTH,
+} from "./brand";
 import { WEIGHT_CLASS_META } from "./inkPhysics";
 import { computeXWeightedLength } from "./siteUrl";
 import { drawRikishiThumbnail } from "./sumoCanvas";
@@ -44,6 +51,209 @@ export function buildSumoShareText(match: MatchDetailDto): string {
   return text;
 }
 
+function drawMiniYellowPencil(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate((-42 * Math.PI) / 180);
+  ctx.scale(scale, scale);
+
+  // Graphite tip
+  ctx.fillStyle = "#1f1916";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(10, -4.5);
+  ctx.lineTo(10, 4.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Wood cone
+  ctx.fillStyle = "#f3d5a5";
+  ctx.strokeStyle = "#1f1916";
+  ctx.lineWidth = 2.8;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(6, -3);
+  ctx.lineTo(20, -8);
+  ctx.lineTo(20, 8);
+  ctx.lineTo(6, 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Yellow body
+  ctx.fillStyle = "#f5b82e";
+  ctx.fillRect(20, -8, 32, 16);
+  ctx.strokeRect(20, -8, 32, 16);
+
+  // Ferrule
+  ctx.fillStyle = "#d6d3d1";
+  ctx.fillRect(52, -8, 7, 16);
+  ctx.strokeRect(52, -8, 7, 16);
+
+  // Eraser
+  ctx.fillStyle = "#ef6b6b";
+  ctx.beginPath();
+  ctx.moveTo(59, -8);
+  ctx.lineTo(66, -8);
+  ctx.quadraticCurveTo(72, -8, 72, 0);
+  ctx.quadraticCurveTo(72, 8, 66, 8);
+  ctx.lineTo(59, 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawResultCardBrandHeader(ctx: CanvasRenderingContext2D): void {
+  // Circular Concept 01 emblem badge on dark sumi header bar
+  ctx.save();
+  ctx.translate(44, 30);
+  ctx.scale(0.52, 0.52);
+
+  ctx.fillStyle = "#fffdf6";
+  ctx.strokeStyle = "#f7e8b0";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(64, 64, 56, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (typeof Path2D !== "undefined") {
+    ctx.save();
+    ctx.translate(-4, 2);
+    // Hand-drawn wobbly sand dohyo fill
+    ctx.fillStyle = "#e5cc94";
+    ctx.beginPath();
+    ctx.moveTo(18, 93);
+    ctx.bezierCurveTo(28, 80, 86, 79, 100, 92);
+    ctx.bezierCurveTo(108, 99, 93, 110, 58, 110);
+    ctx.bezierCurveTo(28, 110, 11, 102, 18, 93);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "#1f1916";
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke(
+      new Path2D("M16 95 C30 82 86 83 102 94 C107 101 88 109 56 108 C27 107 12 101 16 95"),
+    );
+
+    // Offset red crayon mawashi fill
+    ctx.fillStyle = "#e03a3a";
+    ctx.beginPath();
+    ctx.moveTo(38, 75.5);
+    ctx.quadraticCurveTo(57, 82.5, 75, 74.5);
+    ctx.lineTo(73, 85.5);
+    ctx.quadraticCurveTo(57, 92.5, 39, 84.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Chonmage topknot
+    ctx.fillStyle = "#1f1916";
+    ctx.beginPath();
+    ctx.moveTo(47, 36);
+    ctx.bezierCurveTo(46, 28, 53, 26, 58, 28);
+    ctx.bezierCurveTo(63, 30, 61, 36, 58, 37);
+    ctx.closePath();
+    ctx.fill();
+
+    // Wrestler head fill & stroke
+    ctx.fillStyle = "#fffdf8";
+    ctx.beginPath();
+    ctx.moveTo(42, 46);
+    ctx.bezierCurveTo(41, 37, 49, 34, 55, 34);
+    ctx.bezierCurveTo(63, 34, 69, 39, 68, 47);
+    ctx.bezierCurveTo(68, 54, 62, 59, 54, 59);
+    ctx.bezierCurveTo(45, 59, 41, 53, 42, 46);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 3.8;
+    ctx.stroke();
+
+    // Hairline, face, body, and pencil
+    ctx.lineWidth = 4.5;
+    ctx.stroke(new Path2D("M43 43 C47 36 63 36 67 43"));
+    ctx.lineWidth = 2.5;
+    ctx.stroke(new Path2D("M47 45 L53 47.5 M63 45 L58 47.5"));
+    ctx.fillStyle = "#1f1916";
+    ctx.beginPath();
+    ctx.arc(50, 50.5, 2.2, 0, Math.PI * 2);
+    ctx.arc(60.5, 50.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2.3;
+    ctx.stroke(new Path2D("M52 55 Q55.5 53 59 55.5"));
+    ctx.lineWidth = 4;
+    ctx.stroke(
+      new Path2D(
+        "M42 54 C30 57 22 65 25 70 C28 73 34 69 37 68 L35 83 C30 88 28 96 31 99 L41 99 C42 94 45 90 49 88 L59 88 C63 90 65 95 67 99 L77 98 C79 93 76 86 71 82 L71 67 C76 67 80 63 83 59",
+      ),
+    );
+    ctx.lineWidth = 3.2;
+    ctx.stroke(new Path2D("M35 74 Q54 81 71 74 M36 82 Q54 89 71 82 M49 81 L51 89 L58 89 L60 81"));
+    ctx.lineWidth = 3.8;
+    ctx.stroke(new Path2D("M67 54 C73 55 78 56 82 59"));
+    drawMiniYellowPencil(ctx, 82, 59, 0.8);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Hand-drawn "ezumo" wordmark + mini yellow pencil
+  if (typeof Path2D !== "undefined") {
+    ctx.save();
+    ctx.translate(122, 33);
+    ctx.scale(0.92, 0.92);
+    ctx.strokeStyle = "#fffdf7";
+    ctx.lineWidth = 9.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const glyph of EZUMO_WORDMARK_GLYPHS) {
+      ctx.save();
+      ctx.translate(glyph.x + 22, 32);
+      ctx.rotate((glyph.rotateDeg * Math.PI) / 180);
+      ctx.translate(-22, -32);
+      ctx.stroke(new Path2D(glyph.path));
+      ctx.restore();
+    }
+    drawMiniYellowPencil(ctx, EZUMO_WORDMARK_RAW_WIDTH - 8, 16, 0.56);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = "#fffdf7";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = '900 40px "Hiragino Sans", sans-serif';
+    ctx.fillText(BRAND_NAME, 122, 64);
+  }
+
+  // Tilted vermilion hanko stamp
+  ctx.save();
+  ctx.translate(398, 63);
+  ctx.rotate((-6 * Math.PI) / 180);
+  ctx.fillStyle = "#c62828";
+  ctx.strokeStyle = "#f28b82";
+  ctx.lineWidth = 2.5;
+  ctx.fillRect(-21, -21, 42, 42);
+  ctx.strokeRect(-21, -21, 42, 42);
+  ctx.fillStyle = "#fffdf7";
+  ctx.font = '900 26px "Hiragino Mincho ProN", "Yu Mincho", serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(BRAND_STAMP_CHAR, 0, 1);
+  ctx.restore();
+
+  // Subtitle
+  ctx.fillStyle = "#f7e8b0";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = '800 24px "Hiragino Sans", sans-serif';
+  ctx.fillText(BRAND_SUBTITLE, 438, 65);
+}
+
 /**
  * Renders a 1280x720 high-contrast Washi/Sumi/Vermilion Result Card PNG Blob on client Canvas.
  */
@@ -68,28 +278,17 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
   ctx.lineWidth = 10;
   ctx.strokeRect(20, 20, width - 40, height - 40);
 
-  // Header bar
+  // Header bar with Concept 01 ezumo brand lockup
   ctx.fillStyle = "#1f1916";
   ctx.fillRect(20, 20, width - 40, 86);
-
-  // Shuin stamp
-  ctx.fillStyle = "#c62828";
-  ctx.fillRect(46, 36, 54, 54);
-  ctx.fillStyle = "#fffdf7";
-  ctx.font = '900 32px "Hiragino Mincho ProN", "Yu Mincho", serif';
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("紙", 73, 64);
-
-  ctx.textAlign = "left";
-  ctx.font = '900 36px "Hiragino Mincho ProN", "Yu Mincho", serif';
-  ctx.fillText("イラスト相撲", 118, 64);
+  drawResultCardBrandHeader(ctx);
 
   const classLabel = WEIGHT_CLASS_META[match.weightClass].label;
   ctx.fillStyle = match.isKinboshi ? "#e8c446" : "#f7e8b0";
   ctx.fillRect(width - 280, 38, 224, 50);
   ctx.fillStyle = "#1f1916";
   ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   ctx.font = '900 26px "Hiragino Sans", sans-serif';
   ctx.fillText(classLabel, width - 168, 64);
 
@@ -184,7 +383,7 @@ export async function renderResultCardPng(match: MatchDetailDto): Promise<Blob |
   ctx.textAlign = "center";
   ctx.font = '800 24px "Hiragino Sans", sans-serif';
   ctx.fillText(
-    "指で描いた絵がそのまま物理演算で戦う！ 1タップで挑戦しよう",
+    `${BRAND_SUBTITLE}「${BRAND_NAME}」 — 指で描いた絵がそのまま物理演算で戦う！ 1タップで挑戦しよう`,
     width / 2,
     height - 56,
   );

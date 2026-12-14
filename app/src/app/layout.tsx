@@ -1,15 +1,32 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import {
+  BRAND_DESCRIPTION,
+  BRAND_NAME,
+  BRAND_TITLE_DEFAULT,
+  BRAND_TITLE_TEMPLATE,
+} from "@/lib/brand";
 import "@/styles/tokens.css";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "イラスト相撲 | 描いた絵がそのまま物理で戦う紙相撲",
-    template: "%s | イラスト相撲",
+    default: BRAND_TITLE_DEFAULT,
+    template: BRAND_TITLE_TEMPLATE,
   },
-  description:
-    "指でイラストを描くだけでそのまま物理演算で戦うスマホ向け非同期相撲ゲーム。ログイン不要・10秒で土俵入り、横綱を倒して金星を刻め！",
+  description: BRAND_DESCRIPTION,
+  openGraph: {
+    siteName: BRAND_NAME,
+    title: BRAND_TITLE_DEFAULT,
+    description: BRAND_DESCRIPTION,
+    type: "website",
+    locale: "ja_JP",
+  },
+  twitter: {
+    card: "summary",
+    title: BRAND_TITLE_DEFAULT,
+    description: BRAND_DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = {

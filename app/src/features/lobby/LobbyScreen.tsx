@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { RikishiPreview } from "@/components/RikishiPreview";
+import { BRAND_NAME } from "@/lib/brand";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import type { BanzukeSummaryDto, WeightClass } from "@/lib/types";
 import styles from "./LobbyScreen.module.css";
@@ -21,7 +22,7 @@ export function LobbyScreen({ summary, initialClass = "mid" }: LobbyScreenProps)
   const classMeta = WEIGHT_CLASS_META[selectedClass];
 
   return (
-    <section className={styles.root} aria-label="イラスト相撲ロビー">
+    <section className={styles.root} aria-label={`${BRAND_NAME} ロビー`}>
       <div className={styles.tabs} role="tablist" aria-label="階級選択">
         {CLASSES.map((wc) => {
           const active = wc === selectedClass;

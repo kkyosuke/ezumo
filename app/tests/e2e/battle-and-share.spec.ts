@@ -103,7 +103,7 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
       page.waitForEvent("download"),
       page.getByTestId("export-gif-btn").click(),
     ]);
-    expect(gifDownload.suggestedFilename()).toMatch(/^paper-sumo-mt_.*\.gif$/);
+    expect(gifDownload.suggestedFilename()).toMatch(/^ezumo-mt_.*\.gif$/);
     const gifPath = await gifDownload.path();
     expect(gifPath).not.toBeNull();
     if (gifPath) {
@@ -121,11 +121,12 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
     expect(parsedIntent.origin).toBe("https://x.com");
     expect(parsedIntent.pathname).toBe("/intent/post");
     expect(parsedIntent.searchParams.get("url")).toMatch(/\/c\/rk_/);
+    expect(parsedIntent.searchParams.get("hashtags")).toBe("ezumo");
     expect(intentUrl).not.toContain("session");
 
     // Trigger X share -> downloads 1280x720 PNG card cleanly without crashing
     const [pngDownload] = await Promise.all([page.waitForEvent("download"), shareBtn.click()]);
-    expect(pngDownload.suggestedFilename()).toMatch(/^paper-sumo-card-mt_.*\.png$/);
+    expect(pngDownload.suggestedFilename()).toMatch(/^ezumo-card-mt_.*\.png$/);
     const pngPath = await pngDownload.path();
     if (pngPath) {
       const pngBuf = await readFile(pngPath);

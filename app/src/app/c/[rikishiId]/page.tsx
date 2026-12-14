@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { SumoShell } from "@/components/SumoShell";
 import { ChallengeLanding } from "@/features/challenge/ChallengeLanding";
+import { BRAND_NAME, formatBrandPageTitle } from "@/lib/brand";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import { buildChallengeUrl, DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
 import { createAppDatabase } from "@/server/db";
@@ -38,12 +39,14 @@ export async function generateMetadata({
   const title = `「${target.name}」に挑戦状！`;
   const description = `【${classLabel}】最大${target.bestStreak}連勝・勝率${target.winRate}%の手描き力士「${target.name}」に、指で描いた特攻イラストで1タップ勝負！`;
   const url = buildChallengeUrl(target.id, origin);
+  const brandedTitle = formatBrandPageTitle(title);
 
   return {
     title,
     description,
     openGraph: {
-      title: `${title} | イラスト相撲`,
+      siteName: BRAND_NAME,
+      title: brandedTitle,
       description,
       url,
       type: "website",
@@ -51,7 +54,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary",
-      title: `${title} | イラスト相撲`,
+      title: brandedTitle,
       description,
     },
   };

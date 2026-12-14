@@ -154,10 +154,13 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
     expect(manifestRes.status()).toBe(200);
     const manifestJson = (await manifestRes.json()) as {
       name: string;
+      short_name: string;
       display: string;
       orientation: string;
     };
-    expect(manifestJson.name).toContain("イラスト相撲");
+    expect(manifestJson.name).toContain("ezumo");
+    expect(manifestJson.name).toContain("イラスト紙相撲");
+    expect(manifestJson.short_name).toBe("ezumo");
     expect(manifestJson.display).toBe("standalone");
     expect(manifestJson.orientation).toBe("portrait");
 

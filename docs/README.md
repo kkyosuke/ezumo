@@ -25,3 +25,4 @@
 4. **PR #4**: S5 60fps オート取組＆筆文字決まり手・S6 リザルト＆3 秒スローリプレイ・ゼロ依存 GIF89a・1280×720 PNG X 共有・連戦ループ
 5. **PR #5**: S7 マイ部屋＆留守番防衛ログ・ヘッダー未読バッジ・Google OAuth 連携 UI・S8 `/c/[rikishiId]` 1 タップ挑戦状 LP＆動的 OGP・PWA マニフェスト/SEO・別ブラウザ間非同期防衛 E2E
 6. **PR #6**: `kkyosuke/games` 準拠の CI/CD（`_verify.yml` / `deploy-dev.yml` / `deploy-prd.yml` / 4 Composite Actions）・Pulumi 運用ガード（Cloudflare Access・即時ロールバック・共有 Zone 衝突回避・Node.js モック＆ワークフロー契約テスト）・運用/永続化/開発文書整備
+7. **ブランディング刷新（`ezumo`）**: サービス名を `ezumo`（イラスト紙相撲）へ統一し、案 01（描きかけ力士＆えんぴつ）の純粋ベクター SVG アプリアイコン（`app/src/app/icon.svg`）・ヘッダーロゴ（`EzumoHeaderLogo`）・1280×720 リザルトカード PNG・PWA/OGP/X 共有・ブランド SSOT（`app/src/lib/brand.ts`）を実装

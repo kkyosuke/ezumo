@@ -34,25 +34,20 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
+  flex-shrink: 1;
   font-family: var(--sumo-font-display);
   font-size: 1.125rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
   color: var(--sumo-ink);
 }
 
-.stamp {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 6px;
-  font-size: 0.75rem;
-  font-weight: 800;
-  background-color: var(--sumo-vermilion);
-  color: var(--sumo-white);
-  border: 1.5px solid var(--sumo-vermilion-dk);
+.brandLogo {
+  display: block;
+  height: 38px;
+  width: auto;
+  max-width: 100%;
 }
 
 .actions {

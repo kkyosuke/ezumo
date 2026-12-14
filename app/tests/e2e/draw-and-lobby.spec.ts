@@ -89,9 +89,13 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
 
     // Open & close "?" help modal
     await page.getByRole("button", { name: "遊び方を見る" }).click();
-    await expect(page.getByRole("dialog", { name: "イラスト相撲の遊び方" })).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: "ezumo（イラスト紙相撲）の遊び方" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "閉じる" }).click();
-    await expect(page.getByRole("dialog", { name: "イラスト相撲の遊び方" })).toBeHidden();
+    await expect(
+      page.getByRole("dialog", { name: "ezumo（イラスト紙相撲）の遊び方" }),
+    ).toBeHidden();
 
     // Navigate to S2 Banzuke
     await page.getByRole("link", { name: "番付表を見る" }).click();
