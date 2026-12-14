@@ -97,14 +97,14 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     await page.getByRole("link", { name: "番付表を見る" }).click();
     await expect(page).toHaveURL(/\/banzuke\?class=heavy/);
     await expect(page.getByRole("heading", { name: "番付表・金星の殿堂" })).toBeVisible();
-    await expect(page.getByText(banzuke.byClass.heavy.yokozuna.name)).toBeVisible();
+    await expect(page.getByText(banzuke.byClass.heavy.yokozuna.name).first()).toBeVisible();
     await assertU1Viewport(page);
 
     // Toggle Kinboshi Hall tab
     const kinboshiTab = page.getByRole("tab", { name: /金星の殿堂/ });
     await kinboshiTab.click();
     await expect(kinboshiTab).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByText(/まだ金星は生まれていません|金星獲得/)).toBeVisible();
+    await expect(page.getByText(/まだ金星は生まれていません|金星獲得/).first()).toBeVisible();
 
     // Switch back to rankings and click 挑む -> S3 Draw Studio in challenge mode
     await page.getByRole("tab", { name: "連勝番付" }).click();

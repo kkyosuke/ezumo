@@ -14,3 +14,4 @@
 - **サーバー権威物理＆ページ限定 Server Actions**: 本番取組の物理シミュレーション（Matter.js）・勝敗・決まり手・連勝・金星判定は `app/src/server/sumo/` で実行し、全 `"use server"` Action で 3 層防御（`assertSamePageAction`）を必須とする。
 - **SP 9:16 1 画面完結・U1 規約**: 全文字 `12px` 以上・本文 `14px` 以上、全ボタン `44×44px` 以上・主 CTA `64px` 以上、横スクロール・見切れゼロ、`prefers-reduced-motion` 対応。
 - **テストと独立サブエージェントレビュー**: 基盤は単体テスト（`test:unit`）＋ E2E、ゲーム物理・対戦ドメインはシナリオテスト（`test:scenario`）＋ Stryker Mutation Test（`test:mutation`）＋ Playwright E2E（`test:e2e`）で検証し、マージ前に別サブエージェントのレビュー承認を得る。
+- **運用・永続化・開発手順**: 実コマンドとデプロイ・Pulumi・永続化・レビュー基準は [docs/README.md](docs/README.md)・[docs/development/workflow.md](docs/development/workflow.md)・[docs/architecture/persistence.md](docs/architecture/persistence.md)・[docs/operations/deployment.md](docs/operations/deployment.md)・[docs/operations/infrastructure.md](docs/operations/infrastructure.md) を参照する。

@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   app:
-    name: App (audit, format, lint, typecheck, unit, build:worker, d1, e2e)
+    name: App (lint, format, typecheck, unit, scenario, mutation, build:worker, d1, e2e)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -31,7 +31,7 @@ jobs:
       - name: Install app dependencies
         run: bun install --frozen-lockfile
 
-      - name: Audit app dependencies
+      - name: Audit app dependencies for known vulnerabilities
         run: bun audit
 
       - name: Generate Wrangler JSONC from YAML
@@ -43,10 +43,10 @@ jobs:
       - name: Run linter
         run: bun run lint
 
-      - name: Run typecheck
+      - name: Run typecheck (next typegen + bun check + tsc)
         run: bun run typecheck
 
-      - name: Run unit tests
+      - name: Run platform core unit tests
         run: bun run test:unit
 
       - name: Run game scenario tests
@@ -58,20 +58,20 @@ jobs:
       - name: Build OpenNext Worker and local bundle
         run: bun run build:worker
 
-      - name: Apply local D1 migrations (clean + idempotent)
+      - name: Apply and verify local D1 migrations (clean + idempotent)
         run: |
           rm -rf .wrangler/state/v3/d1
           bun run db:migrate:local
           bun run db:migrate:local
 
-      - name: Install Playwright Chromium
+      - name: Install Playwright Chromium for E2E
         run: bunx playwright install chromium --with-deps
 
-      - name: Run Playwright E2E tests
+      - name: Run Playwright E2E tests against local Workers preview
         run: bun run test:e2e
 
   infra:
-    name: Infra (audit, format, lint, typecheck, build, test)
+    name: Infra (lint, format, typecheck, build, test)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -91,7 +91,7 @@ jobs:
       - name: Install infra dependencies
         run: bun install --frozen-lockfile
 
-      - name: Audit infra dependencies
+      - name: Audit infra dependencies for known vulnerabilities
         run: bun audit
 
       - name: Check formatting
@@ -100,11 +100,11 @@ jobs:
       - name: Run linter
         run: bun run lint
 
-      - name: Run typecheck
+      - name: Run typecheck (bun check + tsc)
         run: bun run typecheck
 
-      - name: Build Pulumi entrypoint
+      - name: Build Pulumi Node.js entrypoint (dist/index.js)
         run: bun run build
 
-      - name: Run infra contract and Pulumi mock tests
+      - name: Run infra contract and Pulumi runtime mock tests
         run: bun run test

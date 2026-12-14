@@ -1,0 +1,102 @@
+name: Verify Before Deploy (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "Target deployment environment (dev or prd)"
+        type: string
+        required: true
+      action:
+        description: "Pulumi operation to execute (preview or up)"
+        type: string
+        required: true
+      deploy_worker:
+        description: "Whether WorkerVersion/WorkersDeployment will be deployed"
+        type: boolean
+        required: false
+        default: true
+      pinned_version_id:
+        description: "Optional existing WorkerVersion ID for fast rollback"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate deployment parameters and target ref
+        env:
+          TARGET_ENV: ${{ inputs.environment }}
+          TARGET_ACTION: ${{ inputs.action }}
+          DEPLOY_WORKER: ${{ inputs.deploy_worker }}
+          PINNED_VERSION_ID: ${{ inputs.pinned_version_id }}
+        run: |
+          set -euo pipefail
+
+          if [ "$TARGET_ENV" != "dev" ] && [ "$TARGET_ENV" != "prd" ]; then
+            echo "::error::Invalid environment '$TARGET_ENV'. Expected 'dev' or 'prd'."
+            exit 1
+          fi
+
+          if [ "$TARGET_ACTION" != "preview" ] && [ "$TARGET_ACTION" != "up" ]; then
+            echo "::error::Invalid action '$TARGET_ACTION'. Expected 'preview' or 'up'."
+            exit 1
+          fi
+
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Deployments to '$TARGET_ENV' must run from refs/heads/main (got '$GITHUB_REF')."
+            exit 1
+          fi
+
+          if [ -n "$PINNED_VERSION_ID" ]; then
+            if ! [[ "$PINNED_VERSION_ID" =~ ^[a-fA-F0-9-]{8,64}$ ]]; then
+              echo "::error::Invalid pinned_version_id format. Expected 8-64 hex/hyphen characters without spaces."
+              exit 1
+            fi
+            if [ "$DEPLOY_WORKER" != "true" ]; then
+              echo "::error::pinned_version_id cannot be used when deploy_worker is false (would delete active WorkersDeployment/WorkersCustomDomain)."
+              exit 1
+            fi
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Verify app
+        working-directory: app
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun audit
+          bun run config:generate
+          bun run format:check
+          bun run lint
+          bun run typecheck
+          bun run test
+
+      - name: Verify infra
+        working-directory: infra
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun audit
+          bun run format:check
+          bun run lint
+          bun run typecheck
+          bun run build
+          bun run test

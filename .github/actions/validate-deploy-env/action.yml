@@ -1,0 +1,180 @@
+name: Validate Pulumi Deploy Environment
+description: Fail fast when required GitHub Environment secrets or DIY backend settings are missing or invalid
+
+inputs:
+  environment:
+    description: "Target deployment environment (dev or prd)"
+    required: true
+  deploy_worker:
+    description: "Whether WorkerVersion/WorkersDeployment will be deployed (true or false)"
+    required: true
+  pinned_version_id:
+    description: "Optional pinned WorkerVersion ID"
+    required: false
+    default: ""
+  require_access_emails:
+    description: "Require CLOUDFLARE_ACCESS_ALLOWED_EMAILS unless PULUMI_ENABLE_ACCESS_PROTECTION is explicitly false"
+    required: false
+    default: "false"
+  require_game_action_secret:
+    description: "Require GAME_ACTION_SECRET (min 32 non-whitespace chars) when deploy_worker is true and pinned_version_id is empty"
+    required: false
+    default: "false"
+  require_better_auth_secret:
+    description: "Require BETTER_AUTH_SECRET (min 32 non-whitespace chars) when deploy_worker is true and pinned_version_id is empty"
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate required environment secrets and backend configuration
+      shell: bash
+      env:
+        TARGET_ENV: ${{ inputs.environment }}
+        DEPLOY_WORKER: ${{ inputs.deploy_worker }}
+        PINNED_VERSION_ID: ${{ inputs.pinned_version_id }}
+        REQUIRE_ACCESS_EMAILS: ${{ inputs.require_access_emails }}
+        REQUIRE_GAME_ACTION_SECRET: ${{ inputs.require_game_action_secret }}
+        REQUIRE_BETTER_AUTH_SECRET: ${{ inputs.require_better_auth_secret }}
+      run: |
+        set -euo pipefail
+
+        if [ "$DEPLOY_WORKER" != "true" ] && [ -n "$PINNED_VERSION_ID" ]; then
+          echo "::error::pinned_version_id cannot be used when deploy_worker is false (would delete active WorkersDeployment/WorkersCustomDomain)."
+          exit 1
+        fi
+
+        missing=()
+        [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && [ -n "${CLOUDFLARE_API_TOKEN//[[:space:]]/}" ] || missing+=("CLOUDFLARE_API_TOKEN")
+        [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID//[[:space:]]/}" ] || missing+=("CLOUDFLARE_ACCOUNT_ID")
+        [ -n "${PULUMI_BACKEND_URL:-}" ] || missing+=("PULUMI_BACKEND_URL")
+
+        RAW_SECRETS_PROVIDER="${PULUMI_SECRETS_PROVIDER:-}"
+        if [ -z "${RAW_SECRETS_PROVIDER//[[:space:]]/}" ]; then
+          SECRETS_PROVIDER="passphrase"
+        elif [[ "$RAW_SECRETS_PROVIDER" =~ [[:space:]] ]]; then
+          echo "::error::PULUMI_SECRETS_PROVIDER must not contain whitespace."
+          exit 1
+        else
+          SECRETS_PROVIDER="$RAW_SECRETS_PROVIDER"
+        fi
+        if { [ "$SECRETS_PROVIDER" = "passphrase" ] || [ "$SECRETS_PROVIDER" = "default" ]; } && { [ -z "${PULUMI_CONFIG_PASSPHRASE:-}" ] || [ -z "${PULUMI_CONFIG_PASSPHRASE//[[:space:]]/}" ]; }; then
+          missing+=("PULUMI_CONFIG_PASSPHRASE")
+        fi
+
+        R2_HTTPS_PATTERN='^https://([a-fA-F0-9]{32}(\.eu|\.fedramp)?\.r2\.cloudflarestorage\.com)/([a-z0-9][a-z0-9-]{1,61}[a-z0-9])((/[A-Za-z0-9._-]+)*)/?$'
+        if [ -n "${PULUMI_BACKEND_URL:-}" ]; then
+          if [[ "$PULUMI_BACKEND_URL" =~ [[:space:]] ]]; then
+            echo "::error::PULUMI_BACKEND_URL must not contain whitespace."
+            exit 1
+          fi
+          case "$PULUMI_BACKEND_URL" in
+            s3://?*)
+              [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_ACCESS_KEY_ID//[[:space:]]/}" ] || missing+=("AWS_ACCESS_KEY_ID (or R2_ACCESS_KEY_ID)")
+              [ -n "${AWS_SECRET_ACCESS_KEY:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY//[[:space:]]/}" ] || missing+=("AWS_SECRET_ACCESS_KEY (or R2_SECRET_ACCESS_KEY)")
+              ;;
+            gs://?*|azblob://?*|postgres://?*|postgresql://?*)
+              ;;
+            *)
+              if [[ "$PULUMI_BACKEND_URL" =~ $R2_HTTPS_PATTERN ]]; then
+                R2_PREFIX="${BASH_REMATCH[4]}"
+                if [[ "$R2_PREFIX" =~ (^|/)\.\.?(/|$) ]]; then
+                  echo "::error::PULUMI_BACKEND_URL path prefix must not contain '.' or '..' segments."
+                  exit 1
+                fi
+                [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_ACCESS_KEY_ID//[[:space:]]/}" ] || missing+=("AWS_ACCESS_KEY_ID (or R2_ACCESS_KEY_ID)")
+                [ -n "${AWS_SECRET_ACCESS_KEY:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY//[[:space:]]/}" ] || missing+=("AWS_SECRET_ACCESS_KEY (or R2_SECRET_ACCESS_KEY)")
+              else
+                echo "::error::PULUMI_BACKEND_URL must use a supported persistent remote DIY backend scheme (s3://, gs://, azblob://, postgres://, postgresql://, or a Cloudflare R2 bucket URL https://<account-id>.r2.cloudflarestorage.com/<bucket>). Local file backends (file:) and unsupported schemes are forbidden in CI."
+                exit 1
+              fi
+              ;;
+          esac
+        fi
+
+        RAW_ACCESS_FLAG="${PULUMI_ENABLE_ACCESS_PROTECTION:-}"
+        if [ -n "$RAW_ACCESS_FLAG" ] && [ "$RAW_ACCESS_FLAG" != "true" ] && [ "$RAW_ACCESS_FLAG" != "false" ]; then
+          echo "::error::PULUMI_ENABLE_ACCESS_PROTECTION must be 'true' or 'false' when set."
+          exit 1
+        fi
+        ACCESS_REQUIRED="false"
+        if { [ "${REQUIRE_ACCESS_EMAILS:-false}" = "true" ] && [ "$RAW_ACCESS_FLAG" != "false" ]; } || [ "$RAW_ACCESS_FLAG" = "true" ]; then
+          ACCESS_REQUIRED="true"
+        fi
+        if [ "$ACCESS_REQUIRED" = "true" ]; then
+          [ -n "${CLOUDFLARE_ACCESS_ALLOWED_EMAILS:-}" ] && [ -n "${CLOUDFLARE_ACCESS_ALLOWED_EMAILS//[[:space:],]/}" ] || missing+=("CLOUDFLARE_ACCESS_ALLOWED_EMAILS")
+        fi
+
+        ACCESS_AUTH_DOMAIN_PATTERN='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com$'
+        if [ -n "${CLOUDFLARE_ACCESS_AUTH_DOMAIN:-}" ]; then
+          LOWER_ACCESS_AUTH_DOMAIN="${CLOUDFLARE_ACCESS_AUTH_DOMAIN,,}"
+          if ! [[ "$LOWER_ACCESS_AUTH_DOMAIN" =~ $ACCESS_AUTH_DOMAIN_PATTERN ]]; then
+            echo "::error::CLOUDFLARE_ACCESS_AUTH_DOMAIN must be a valid Cloudflare Access team domain (<team-name>.cloudflareaccess.com)."
+            exit 1
+          fi
+        fi
+
+        RAW_EDGE_CACHE_FLAG="${PULUMI_ENABLE_EDGE_CACHE:-}"
+        if [ -n "$RAW_EDGE_CACHE_FLAG" ] && [ "$RAW_EDGE_CACHE_FLAG" != "true" ] && [ "$RAW_EDGE_CACHE_FLAG" != "false" ]; then
+          echo "::error::PULUMI_ENABLE_EDGE_CACHE must be 'true' or 'false' when set."
+          exit 1
+        fi
+
+        RAW_GAME_ACTION_SECRET="${GAME_ACTION_SECRET:-}"
+        if [ -n "$RAW_GAME_ACTION_SECRET" ]; then
+          if [[ "$RAW_GAME_ACTION_SECRET" =~ [[:space:]] ]] || [ "${#RAW_GAME_ACTION_SECRET}" -lt 32 ]; then
+            echo "::error::GAME_ACTION_SECRET must be at least 32 non-whitespace characters."
+            exit 1
+          fi
+        elif [ "${REQUIRE_GAME_ACTION_SECRET:-false}" = "true" ] && [ "$DEPLOY_WORKER" = "true" ] && [ -z "$PINNED_VERSION_ID" ]; then
+          missing+=("GAME_ACTION_SECRET")
+        fi
+
+        RAW_BETTER_AUTH_SECRET="${BETTER_AUTH_SECRET:-}"
+        if [ -n "$RAW_BETTER_AUTH_SECRET" ]; then
+          if [[ "$RAW_BETTER_AUTH_SECRET" =~ [[:space:]] ]] || [ "${#RAW_BETTER_AUTH_SECRET}" -lt 32 ]; then
+            echo "::error::BETTER_AUTH_SECRET must be at least 32 non-whitespace characters."
+            exit 1
+          fi
+        elif [ "${REQUIRE_BETTER_AUTH_SECRET:-false}" = "true" ] && [ "$DEPLOY_WORKER" = "true" ] && [ -z "$PINNED_VERSION_ID" ]; then
+          missing+=("BETTER_AUTH_SECRET")
+        fi
+
+        RAW_GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
+        RAW_GOOGLE_CLIENT_SECRET="${GOOGLE_CLIENT_SECRET:-}"
+        if [ -n "$RAW_GOOGLE_CLIENT_ID" ] || [ -n "$RAW_GOOGLE_CLIENT_SECRET" ]; then
+          if [ -z "$RAW_GOOGLE_CLIENT_ID" ]; then
+            missing+=("GOOGLE_CLIENT_ID")
+          elif [ -z "$RAW_GOOGLE_CLIENT_SECRET" ]; then
+            missing+=("GOOGLE_CLIENT_SECRET")
+          elif [[ "$RAW_GOOGLE_CLIENT_ID" =~ [[:space:]] ]] || [[ "$RAW_GOOGLE_CLIENT_SECRET" =~ [[:space:]] ]]; then
+            echo "::error::GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must not contain whitespace."
+            exit 1
+          fi
+        fi
+
+        RAW_BILLING_USD="${CLOUDFLARE_BILLING_BUDGET_USD:-}"
+        RAW_BILLING_EMAILS="${CLOUDFLARE_BILLING_ALERT_EMAILS:-}"
+        HAS_BILLING_USD="false"
+        HAS_BILLING_EMAILS="false"
+        if [ -n "${RAW_BILLING_USD//[[:space:]]/}" ]; then
+          HAS_BILLING_USD="true"
+          if ! [[ "$RAW_BILLING_USD" =~ ^[1-9][0-9]{0,5}$ ]] || [ "$RAW_BILLING_USD" -gt 100000 ]; then
+            echo "::error::CLOUDFLARE_BILLING_BUDGET_USD must be an integer between 1 and 100000."
+            exit 1
+          fi
+        fi
+        if [ -n "${RAW_BILLING_EMAILS//[[:space:],]/}" ]; then
+          HAS_BILLING_EMAILS="true"
+        fi
+        if [ "$HAS_BILLING_USD" = "true" ] && [ "$HAS_BILLING_EMAILS" != "true" ]; then
+          missing+=("CLOUDFLARE_BILLING_ALERT_EMAILS")
+        elif [ "$HAS_BILLING_EMAILS" = "true" ] && [ "$HAS_BILLING_USD" != "true" ]; then
+          missing+=("CLOUDFLARE_BILLING_BUDGET_USD")
+        fi
+
+        if [ "${#missing[@]}" -gt 0 ]; then
+          echo "::error::Missing required GitHub Environment ('$TARGET_ENV') secrets/variables: ${missing[*]}. Configure them under Settings > Environments > $TARGET_ENV (see docs/operations/deployment.md)."
+          exit 1
+        fi

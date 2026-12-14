@@ -56,7 +56,7 @@ bun run test
 
 以下は本リポジトリのローカル・CI 検証環境では Cloudflare 本番認証情報および OAuth クライアントを持たないため未実行です。本番・dev デプロイ時に確認してください。
 
-- 実 Cloudflare アカウントへの `pulumi up`（D1 作成・Worker デプロイ・Custom Domain 紐付け）およびリモート D1 マイグレーション（`bun run db:migrate:remote`）
+- 実 Cloudflare アカウントへの `pulumi up`（D1 作成・Cloudflare Access・Worker デプロイ・Custom Domain 紐付け）およびリモート D1 マイグレーション（`apply-d1-migrations` / `bun run db:migrate:remote`）
 - 実 Google OAuth クライアント（`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`）を設定した状態でのブラウザ間アカウント引き継ぎフロー
 
-設計・UI フロー・ADR は [docs/README.md](docs/README.md) を参照してください。
+設計・UI フロー・ADR・運用手順は [docs/README.md](docs/README.md)（[デプロイ手順](docs/operations/deployment.md)・[インフラ運用](docs/operations/infrastructure.md)・[永続化仕様](docs/architecture/persistence.md)・[開発規約](docs/development/workflow.md)）を参照してください。
