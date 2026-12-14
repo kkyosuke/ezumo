@@ -1,0 +1,69 @@
+name: Apply Remote D1 Migrations
+description: Generate target Wrangler JSONC from non-secret Pulumi D1 stack outputs and apply Drizzle SQL migrations via Wrangler
+
+inputs:
+  environment:
+    description: "Target deployment environment (dev or prd)"
+    required: true
+  d1_database_id:
+    description: "Non-secret Pulumi output d1DatabaseId (UUID)"
+    required: true
+  d1_database_name:
+    description: "Non-secret Pulumi output d1DatabaseName"
+    required: true
+  d1_binding:
+    description: "D1 binding name defined in app/wrangler.yaml"
+    required: false
+    default: "DB"
+
+runs:
+  using: composite
+  steps:
+    - name: Generate remote migration Wrangler config and apply D1 migrations
+      shell: bash
+      working-directory: app
+      env:
+        TARGET_ENV: ${{ inputs.environment }}
+        CLOUDFLARE_D1_DATABASE_ID: ${{ inputs.d1_database_id }}
+        CLOUDFLARE_D1_DATABASE_NAME: ${{ inputs.d1_database_name }}
+        CLOUDFLARE_D1_BINDING: ${{ inputs.d1_binding }}
+        D1_BINDING: ${{ inputs.d1_binding }}
+        CI: "true"
+      run: |
+        set -euo pipefail
+
+        if [ "$TARGET_ENV" != "dev" ] && [ "$TARGET_ENV" != "prd" ]; then
+          echo "::error::Invalid environment '$TARGET_ENV' for D1 migrations (expected dev or prd)."
+          exit 1
+        fi
+
+        UUID_PATTERN='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        if ! [[ "${CLOUDFLARE_D1_DATABASE_ID:-}" =~ $UUID_PATTERN ]]; then
+          echo "::error::Invalid or missing d1_database_id for '$TARGET_ENV' remote D1 migrations."
+          exit 1
+        fi
+
+        DB_NAME_PATTERN='^[a-z0-9][a-z0-9_-]{0,62}$'
+        if ! [[ "${CLOUDFLARE_D1_DATABASE_NAME:-}" =~ $DB_NAME_PATTERN ]]; then
+          echo "::error::Invalid or missing d1_database_name for '$TARGET_ENV' remote D1 migrations."
+          exit 1
+        fi
+
+        BINDING_PATTERN='^[A-Z][A-Z0-9_]{0,63}$'
+        if ! [[ "${D1_BINDING:-}" =~ $BINDING_PATTERN ]]; then
+          echo "::error::Invalid D1 binding name '$D1_BINDING'."
+          exit 1
+        fi
+
+        if [ ! -x "./node_modules/.bin/wrangler" ]; then
+          echo "::error::Preinstalled ./node_modules/.bin/wrangler is missing. Install app dependencies in the secret-free build-deploy-artifacts step before running D1 migrations."
+          exit 1
+        fi
+
+        cleanup_wrangler_jsonc() {
+          rm -f ./wrangler.jsonc
+        }
+        trap cleanup_wrangler_jsonc EXIT
+
+        bun run config:generate
+        ./node_modules/.bin/wrangler d1 migrations apply "$D1_BINDING" --remote

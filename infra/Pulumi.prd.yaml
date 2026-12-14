@@ -1,8 +1,24 @@
+# Non-secret prd stack configuration for paper-sumo (イラスト相撲).
+# Secrets (such as CLOUDFLARE_API_TOKEN / PULUMI_CONFIG_PASSPHRASE / GAME_ACTION_SECRET / BETTER_AUTH_SECRET / CLOUDFLARE_BILLING_ALERT_EMAILS)
+# MUST NOT be stored here in plaintext.
+# `kyosuke.dev` is a shared Cloudflare Zone whose single zone-level Rate Limiting (`http_ratelimit`),
+# Smart Tiered Cache (`TieredCache`), Edge Cache Rules (`http_request_cache_settings`), and existing Web Analytics
+# are centrally managed outside this stack (`games-infra` `prd` / existing zone config).
+# Therefore `manageZoneSecurity`, `enableEdgeCache`, and `enableWebAnalytics` default to `false` here to prevent
+# Cloudflare API duplicate-ruleset/resource collisions (Error 20217 / 10023).
+# If `paper-sumo` moves to a dedicated zone, enable them via GitHub Environment Variables (`PULUMI_MANAGE_ZONE_SECURITY`, `PULUMI_ENABLE_EDGE_CACHE`, `PULUMI_ENABLE_WEB_ANALYTICS`).
+# Optional Paid-plan Worker CPU/subrequest caps and Pay-as-you-go billing budget alerts can be enabled via GitHub Environment Variables/Secrets.
 config:
   paper-sumo-infra:environment: prd
   paper-sumo-infra:deployWorker: true
   paper-sumo-infra:workerName: paper-sumo-prd
+  paper-sumo-infra:enableWorkersDevSubdomain: false
   paper-sumo-infra:customDomain: paper-sumo.kyosuke.dev
   paper-sumo-infra:zoneName: kyosuke.dev
   paper-sumo-infra:siteUrl: https://paper-sumo.kyosuke.dev
-  paper-sumo-infra:d1DatabaseName: paper-sumo-prd
+  paper-sumo-infra:observabilityHeadSamplingRate: 0.1
+  paper-sumo-infra:manageZoneSecurity: false
+  paper-sumo-infra:rateLimitRequestsPer10s: 80
+  paper-sumo-infra:enableEdgeCache: false
+  paper-sumo-infra:enableWebAnalytics: false
+  paper-sumo-infra:enableAccessProtection: false

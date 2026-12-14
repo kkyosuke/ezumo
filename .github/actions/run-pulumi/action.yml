@@ -1,0 +1,131 @@
+name: Run Pulumi Deployment
+description: Select target Pulumi stack in DIY backend and execute preview or up
+
+inputs:
+  environment:
+    description: "Target Pulumi stack name (dev or prd)"
+    required: true
+  action:
+    description: "Pulumi action to execute (preview or up)"
+    required: true
+  create_stack_if_missing:
+    description: "Allow initializing stack if not yet present in backend (true or false)"
+    required: false
+    default: "false"
+
+outputs:
+  d1_database_id:
+    description: "Non-secret Pulumi stack output d1DatabaseId (populated on up)"
+    value: ${{ steps.pulumi_exec.outputs.d1_database_id }}
+  d1_database_name:
+    description: "Non-secret Pulumi stack output d1DatabaseName (populated on up)"
+    value: ${{ steps.pulumi_exec.outputs.d1_database_name }}
+
+runs:
+  using: composite
+  steps:
+    - id: pulumi_exec
+      name: Select stack and execute Pulumi action
+      shell: bash
+      working-directory: infra
+      env:
+        TARGET_ENV: ${{ inputs.environment }}
+        TARGET_ACTION: ${{ inputs.action }}
+        CREATE_STACK_IF_MISSING: ${{ inputs.create_stack_if_missing }}
+        PULUMI_SKIP_UPDATE_CHECK: "true"
+        PULUMI_FALLBACK_TO_STATE_SECRETS_MANAGER: "true"
+      run: |
+        set -euo pipefail
+        RAW_SECRETS_PROVIDER="${PULUMI_SECRETS_PROVIDER:-}"
+        if [ -z "${RAW_SECRETS_PROVIDER//[[:space:]]/}" ]; then
+          SECRETS_PROVIDER="passphrase"
+        else
+          SECRETS_PROVIDER="$RAW_SECRETS_PROVIDER"
+        fi
+
+        R2_HTTPS_PATTERN='^https://([a-fA-F0-9]{32}(\.eu|\.fedramp)?\.r2\.cloudflarestorage\.com)/([a-z0-9][a-z0-9-]{1,61}[a-z0-9])((/[A-Za-z0-9._-]+)*)/?$'
+        if [[ "${PULUMI_BACKEND_URL:-}" == https://* ]]; then
+          if [[ "$PULUMI_BACKEND_URL" =~ $R2_HTTPS_PATTERN ]]; then
+            R2_HOST="${BASH_REMATCH[1],,}"
+            R2_BUCKET="${BASH_REMATCH[3]}"
+            R2_PREFIX="${BASH_REMATCH[4]}"
+            if [[ "$R2_PREFIX" =~ (^|/)\.\.?(/|$) ]]; then
+              echo "::error::PULUMI_BACKEND_URL path prefix must not contain '.' or '..' segments."
+              exit 1
+            fi
+            NORMALIZED_BACKEND_URL="s3://${R2_BUCKET}${R2_PREFIX}?endpoint=https://${R2_HOST}&region=auto&s3ForcePathStyle=true"
+            if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+              echo "::add-mask::${R2_HOST}"
+              echo "::add-mask::${NORMALIZED_BACKEND_URL}"
+            fi
+            export PULUMI_BACKEND_URL="$NORMALIZED_BACKEND_URL"
+          else
+            echo "::error::Unsupported HTTPS PULUMI_BACKEND_URL (expected Cloudflare R2 bucket URL https://<account-id>.r2.cloudflarestorage.com/<bucket> or s3:// URL)."
+            exit 1
+          fi
+        fi
+
+        if [ "$CREATE_STACK_IF_MISSING" = "true" ]; then
+          pulumi stack select "$TARGET_ENV" --create --secrets-provider "$SECRETS_PROVIDER" --non-interactive
+        else
+          if ! pulumi stack select "$TARGET_ENV" --non-interactive; then
+            echo "::error::Failed to select Pulumi stack '$TARGET_ENV'. Check the CLI output above (stack not yet initialized, invalid PULUMI_BACKEND_URL, storage credentials, or passphrase mismatch). If initializing this stack for the first time, re-run with create_stack_if_missing=true."
+            exit 1
+          fi
+        fi
+
+        if [ "$TARGET_ACTION" = "preview" ]; then
+          pulumi preview --stack "$TARGET_ENV" --diff --non-interactive
+        elif [ "$TARGET_ACTION" = "up" ]; then
+          MAX_UP_ATTEMPTS=3
+          RETRY_BASE_DELAY_SECONDS="${PULUMI_RETRY_DELAY_SECONDS:-10}"
+          if ! [[ "$RETRY_BASE_DELAY_SECONDS" =~ ^(0|[1-9][0-9]?)$ ]] || [ "$RETRY_BASE_DELAY_SECONDS" -gt 60 ]; then
+            echo "::error::Invalid PULUMI_RETRY_DELAY_SECONDS (expected integer 0..60)."
+            exit 1
+          fi
+
+          UP_LOG_FILE="$(mktemp)"
+          chmod 600 "$UP_LOG_FILE"
+          trap 'rm -f "${UP_LOG_FILE:-}"' EXIT
+
+          for attempt in $(seq 1 "$MAX_UP_ATTEMPTS"); do
+            : > "$UP_LOG_FILE"
+            set +e
+            pulumi up --stack "$TARGET_ENV" --yes --diff --non-interactive 2>&1 | tee "$UP_LOG_FILE"
+            UP_EXIT_CODE="${PIPESTATUS[0]}"
+            set -e
+
+            if [ "$UP_EXIT_CODE" -eq 0 ]; then
+              break
+            fi
+
+            if [ "$attempt" -lt "$MAX_UP_ATTEMPTS" ] &&
+              grep -Eq 'GET "https://api\.cloudflare\.com/client/v4/accounts/[^"]+/workers/domains/[^"]+": 404 Not Found' "$UP_LOG_FILE" &&
+              grep -Eq '"code"[[:space:]]*:[[:space:]]*100114([^0-9]|$)' "$UP_LOG_FILE"; then
+              DELAY_SECONDS=$((RETRY_BASE_DELAY_SECONDS * attempt))
+              echo "::warning::Cloudflare WorkersCustomDomain eventual consistency error (GET /workers/domains/* 404 / code 100114) detected on attempt ${attempt}/${MAX_UP_ATTEMPTS}. Retrying pulumi up in ${DELAY_SECONDS}s..."
+              if [ "$DELAY_SECONDS" -gt 0 ]; then
+                sleep "$DELAY_SECONDS"
+              fi
+              continue
+            fi
+
+            exit "$UP_EXIT_CODE"
+          done
+
+          if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            D1_DB_ID="$(pulumi stack output d1DatabaseId --stack "$TARGET_ENV" --non-interactive)"
+            D1_DB_NAME="$(pulumi stack output d1DatabaseName --stack "$TARGET_ENV" --non-interactive)"
+            D1_DB_ID="${D1_DB_ID//$'\n'/}"
+            D1_DB_NAME="${D1_DB_NAME//$'\n'/}"
+            if [ -z "$D1_DB_ID" ] || [ -z "$D1_DB_NAME" ]; then
+              echo "::error::Pulumi stack '$TARGET_ENV' did not export non-empty d1DatabaseId and d1DatabaseName outputs after pulumi up."
+              exit 1
+            fi
+            printf 'd1_database_id=%s\n' "$D1_DB_ID" >> "$GITHUB_OUTPUT"
+            printf 'd1_database_name=%s\n' "$D1_DB_NAME" >> "$GITHUB_OUTPUT"
+          fi
+        else
+          echo "::error::Unsupported action '$TARGET_ACTION'."
+          exit 1
+        fi
