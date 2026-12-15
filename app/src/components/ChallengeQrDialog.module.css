@@ -14,11 +14,12 @@
 }
 
 .qrFrame {
-  width: 216px;
-  height: 216px;
-  padding: 6px;
+  width: 210px;
+  height: 210px;
+  padding: 8px;
   background-color: var(--sumo-white);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
   box-shadow: var(--sumo-shadow-sm);
   display: flex;
   align-items: center;
@@ -33,9 +34,10 @@
 
 .urlBox {
   width: 100%;
-  padding: 6px 8px;
+  padding: 8px 10px;
   background-color: var(--sumo-bg);
-  border: var(--sumo-soft-border);
+  border: 1.5px solid #e0d3bc;
+  border-radius: var(--sumo-radius-btn);
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--sumo-ink-muted);
@@ -53,12 +55,26 @@
 .actionBtn {
   min-height: var(--sumo-touch-min);
   padding: 6px 8px;
-  background-color: var(--sumo-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: var(--sumo-paper);
   color: var(--sumo-ink);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
+  box-shadow: var(--sumo-shadow-sm);
   font-size: 0.875rem;
   font-weight: 800;
   cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.actionBtn:active:not(:disabled) {
+  transform: translateY(1.5px);
+  box-shadow: none;
 }
 
 .actionBtnPrimary {
@@ -67,15 +83,16 @@
 }
 
 .actionBtn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
 .statusMsg {
   width: 100%;
-  padding: 6px 10px;
+  padding: 8px 10px;
   background-color: var(--sumo-ink);
   color: var(--sumo-white);
+  border-radius: var(--sumo-radius-btn);
   font-size: 0.875rem;
   font-weight: 800;
   text-align: center;

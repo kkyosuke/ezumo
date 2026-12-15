@@ -282,10 +282,27 @@ export function renderMatchHighlightGif(match: MatchDetailDto): Blob | null {
     const tMs = startMs + eased * clipDuration;
     const interp = interpolateReplayFrame(match.replay.frames, tMs);
 
+    const finishFocusX = Math.max(
+      120,
+      Math.min(match.replay.stageWidth - 120, (interp.eastX + interp.westX) / 2),
+    );
+    const finishFocusY = Math.max(
+      110,
+      Math.min(match.replay.dohyoY - 25, (interp.eastY + interp.westY) / 2),
+    );
+    const zoom = 1 + ratio * 0.14;
+    const speedLinesAlpha = ratio > 0.65 ? (ratio - 0.65) * 1.1 : 0;
+
     renderBattleStageFrame(ctx, width, height, {
       match,
       frame: interp,
       reducedMotion: false,
+      vfx: {
+        cameraZoom: zoom,
+        cameraFocusX: finishFocusX,
+        cameraFocusY: finishFocusY,
+        speedLinesAlpha,
+      },
       kimariteStamp: null,
     });
     const imgData = ctx.getImageData(0, 0, width, height);

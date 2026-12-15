@@ -438,6 +438,7 @@ assets:
 
     expect(cacheRules[1]?.ref).toBe("paper_sumo_bypass_dynamic_routes");
     expect(cacheRules[1]?.expression).toContain('http.request.uri.path eq "/"');
+    expect(cacheRules[1]?.expression).toContain('http.request.uri.path eq "/yokozuna"');
     expect(cacheRules[1]?.expression).toContain('http.request.uri.path eq "/banzuke"');
     expect(cacheRules[1]?.expression).toContain('http.request.uri.path eq "/draw"');
     expect(cacheRules[1]?.expression).toContain('starts_with(http.request.uri.path, "/battle/")');

@@ -9,7 +9,9 @@
 .statusCard {
   padding: 8px 10px;
   background-color: var(--sumo-paper);
-  border: var(--sumo-soft-border);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-card);
+  box-shadow: var(--sumo-shadow-sm);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -34,15 +36,19 @@
 .backChip {
   min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
-  padding: 0 8px;
+  padding: 0 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 3px;
   background-color: var(--sumo-bg);
-  border: var(--sumo-soft-border);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-pill);
+  box-shadow: var(--sumo-shadow-sm);
   font-size: 0.75rem;
   font-weight: 800;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .classBadge {
@@ -72,6 +78,7 @@
   height: 10px;
   background-color: var(--sumo-bg-deep);
   border: 1.5px solid var(--sumo-border);
+  border-radius: var(--sumo-radius-pill);
   overflow: hidden;
 }
 
@@ -121,10 +128,11 @@
 }
 
 .modeBar {
-  padding: 3px 8px;
+  padding: 4px 10px;
   background-color: var(--sumo-gold-soft);
   color: var(--sumo-ink);
-  border: 1.5px solid var(--sumo-border);
+  border: 1.5px solid #d59d29;
+  border-radius: var(--sumo-radius-pill);
   font-size: 0.75rem;
   font-weight: 800;
   white-space: nowrap;
@@ -140,13 +148,15 @@
 
 .canvasWrap {
   flex: 1;
-  min-height: 160px;
+  min-height: 164px;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   background-color: var(--sumo-paper);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-card);
+  box-shadow: var(--sumo-shadow-sm);
   overflow: hidden;
 }
 
@@ -154,6 +164,81 @@
   display: block;
   touch-action: none;
   cursor: crosshair;
+}
+
+/* Front-facing orientation guides */
+.facingBack {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  background-color: rgba(251, 247, 238, 0.9);
+  border: 1.5px solid var(--sumo-border-soft);
+  border-radius: var(--sumo-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--sumo-ink-muted);
+  pointer-events: none;
+}
+
+.facingFrontRail {
+  position: absolute;
+  right: 8px;
+  top: 54%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.facingFrontBadge {
+  padding: 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background-color: rgba(253, 236, 236, 0.94);
+  border: 1.5px solid var(--sumo-vermilion);
+  border-radius: var(--sumo-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 900;
+  color: var(--sumo-vermilion-dk);
+}
+
+.facingOppHint {
+  padding: 2px 7px;
+  background-color: rgba(234, 242, 253, 0.92);
+  border: 1.5px dashed var(--sumo-blue);
+  border-radius: var(--sumo-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--sumo-blue-dk);
+}
+
+.emptyGuide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: rgba(92, 80, 71, 0.45);
+  pointer-events: none;
+}
+
+.emptyGuideSvg {
+  display: block;
+}
+
+.emptyGuideText {
+  padding: 2px 10px;
+  background-color: rgba(255, 253, 248, 0.88);
+  border-radius: var(--sumo-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--sumo-ink-muted);
 }
 
 .overlayTopRight {
@@ -167,10 +252,12 @@
 .overlayBtn {
   min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
-  padding: 0 8px;
-  background-color: var(--sumo-paper);
+  padding: 0 9px;
+  background-color: rgba(255, 253, 248, 0.94);
   color: var(--sumo-ink);
-  border: var(--sumo-soft-border);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-pill);
+  box-shadow: var(--sumo-shadow-sm);
   font-size: 0.75rem;
   font-weight: 800;
   cursor: pointer;
@@ -179,7 +266,6 @@
 .overlayBtnActive {
   background-color: var(--sumo-ink);
   color: var(--sumo-white);
-  border-color: var(--sumo-ink);
 }
 
 .verdictToast {
@@ -190,22 +276,24 @@
   padding: 6px 10px;
   background-color: var(--sumo-ink);
   color: var(--sumo-white);
+  border-radius: var(--sumo-radius-btn);
   font-size: 0.8125rem;
   font-weight: 800;
   text-align: center;
   pointer-events: none;
 }
 
-.toolRow {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(44px, 1fr));
-  gap: 4px;
+.toolDeck {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   flex-shrink: 0;
 }
 
-.matGroup,
-.editGroup {
-  display: contents;
+.toolRow3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
   border: 0;
   margin: 0;
   padding: 0;
@@ -214,32 +302,69 @@
 .toolBtn {
   min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
-  padding: 0 4px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   background-color: var(--sumo-paper);
   color: var(--sumo-ink);
-  border: var(--sumo-soft-border);
-  font-size: 0.75rem;
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
+  box-shadow: var(--sumo-shadow-sm);
+  font-size: 0.8125rem;
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.toolBtn:active:not(:disabled) {
+  transform: translateY(1.5px);
+  box-shadow: none;
+}
+
+.toolBtn:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.inkDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 253, 248, 0.8);
+  flex-shrink: 0;
+}
+
+.inkDotBlack {
+  background-color: var(--ink-black);
+}
+
+.inkDotRubber {
+  background-color: var(--ink-rubber);
+}
+
+.inkDotIce {
+  background-color: var(--ink-ice);
 }
 
 .matBlackActive {
   background-color: var(--ink-black);
   color: var(--sumo-white);
-  border: var(--sumo-frame-border);
 }
 
 .matRedActive {
   background-color: var(--ink-rubber);
   color: var(--sumo-white);
-  border: var(--sumo-frame-border);
 }
 
 .matBlueActive {
   background-color: var(--ink-ice);
   color: var(--sumo-white);
-  border: var(--sumo-frame-border);
 }
 
 .submitCta {
@@ -249,16 +374,25 @@
   background-color: var(--sumo-vermilion);
   color: var(--sumo-white);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
   box-shadow: var(--sumo-shadow);
   font-size: 1rem;
   font-weight: 900;
   cursor: pointer;
   flex-shrink: 0;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.submitCta:active:not(:disabled) {
+  transform: translateY(1.5px);
+  box-shadow: none;
 }
 
 .submitCta:disabled {
-  background-color: var(--sumo-border-soft);
-  color: var(--sumo-ink);
+  background-color: var(--sumo-paper-alt);
+  color: var(--sumo-ink-muted);
   box-shadow: none;
   cursor: not-allowed;
 }
@@ -270,7 +404,8 @@
   gap: 12px;
   padding: 10px;
   background-color: var(--sumo-bg);
-  border: var(--sumo-soft-border);
+  border: 1.5px solid #e0d3bc;
+  border-radius: var(--sumo-radius-btn);
 }
 
 .confirmPreview {
@@ -280,7 +415,8 @@
   align-items: center;
   justify-content: center;
   background-color: var(--sumo-paper);
-  border: var(--sumo-soft-border);
+  border: var(--sumo-frame-border);
+  border-radius: 12px;
   flex-shrink: 0;
 }
 
@@ -308,7 +444,9 @@
 .statBar {
   height: 8px;
   background-color: var(--sumo-bg-deep);
-  border: 1px solid var(--sumo-border);
+  border: 1.5px solid var(--sumo-border);
+  border-radius: var(--sumo-radius-pill);
+  overflow: hidden;
 }
 
 .statBarFill {
@@ -336,19 +474,22 @@
   flex: 1;
   min-width: 0;
   min-height: var(--sumo-touch-min);
-  padding: 0 10px;
+  padding: 0 12px;
   font-size: 0.9375rem;
   font-weight: 700;
   background-color: var(--sumo-paper);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
 }
 
 .shuffleBtn {
   min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
-  padding: 0 10px;
+  padding: 0 12px;
   background-color: var(--sumo-gold-soft);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
+  box-shadow: var(--sumo-shadow-sm);
   font-size: 0.875rem;
   font-weight: 800;
   cursor: pointer;
@@ -356,9 +497,10 @@
 
 .errorBox {
   padding: 8px 10px;
-  background-color: #fdecea;
+  background-color: var(--sumo-vermilion-soft);
   color: var(--sumo-vermilion-dk);
   border: 1.5px solid var(--sumo-vermilion);
+  border-radius: var(--sumo-radius-btn);
   font-size: 0.875rem;
   font-weight: 800;
 }

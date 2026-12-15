@@ -1,0 +1,42 @@
+.track {
+  position: relative;
+  display: grid;
+  padding: 4px;
+  border-radius: var(--sumo-radius-pill);
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  box-shadow: var(--sumo-shadow-sm);
+  flex-shrink: 0;
+}
+
+.thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  border-radius: var(--sumo-radius-pill);
+  background-color: var(--sumo-ink);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tabBtn {
+  position: relative;
+  z-index: 1;
+  min-height: var(--sumo-touch-min);
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--sumo-radius-pill);
+  background: transparent;
+  color: var(--sumo-ink-muted);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.22s ease;
+}
+
+.tabBtnActive {
+  color: var(--sumo-white);
+}

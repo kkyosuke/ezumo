@@ -6,7 +6,7 @@
 
 すべてのプレイ（ロビー閲覧・番付表確認・お絵描き・試落・土俵入り・オート取組・結果共有・リプレイ再生）は**ログイン不要**で即座に開始できる。
 
-- **閲覧のみでは Cookie を発行しない**: `/`・`/banzuke`・`/c/[rikishiId]`・`/my-beya` の閲覧および `GET /api/me/beya` だけでは匿名ユーザーを作成しない（`getActiveSessionFromHeaders` は読み取り専用）。
+- **閲覧のみでは Cookie を発行しない**: `/`・`/yokozuna`・`/banzuke`・`/c/[rikishiId]`・`/my-beya` の閲覧および `GET /api/me/beya` だけでは匿名ユーザーを作成しない（`getActiveSessionFromHeaders` は読み取り専用）。
 - **初回の土俵入り（出陣）時に匿名セッションを自動発行**: お絵描きを確定して取組を実行する Server Action（`enterAndBattleAction`、`app/src/app/actions.ts`）内で `ensurePlayerSessionForAction` を呼び出し、未認証ブラウザへ Better Auth `anonymous()` の匿名ユーザーと HttpOnly セッション Cookie を発行する。
 - **同じブラウザでマイ部屋・留守番防衛ログを自動復元**: 作成した力士（`rikishi`）および挑戦・防衛の取組履歴（`matches`）・未読防衛カウント（`unread_defenses`）は D1 へ保存され、同じブラウザで `/my-beya` や `/` のヘッダー未読バッジからいつでも確認できる。
 - **別端末への引き継ぎ（Google 連携・任意）**: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` が双方設定されている環境（`googleLinkEnabled === true`）では、匿名セッション中の `/my-beya` アカウントカードに「Google 連携」ボタンを表示する。未設定環境（`googleLinkEnabled === false`）では連携ボタンを描画せず、匿名保存のみで通常プレイを継続する（`app/src/features/beya/MyBeyaPanel.tsx`）。

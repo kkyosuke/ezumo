@@ -1,37 +1,54 @@
-/* Paper Sumo Design Tokens — Washi / Sumi / Shuin / Dohyo palette (WCAG AA verified) + U1 SP-first sizing */
+/* ezumo Unified 01 Sketchbook Craft Design System
+ * - ONE ink border: 1.5px solid #2b231d across ALL cards, modals, tabs & buttons
+ * - ONE soft paper stack shadow: 0 2px 0 #dcd0bc (zero blur / zero heavy black 3D blocks)
+ * - ONE radius rhythm: cards 18px / buttons & sub-panels 14px / header pills & badges 9999px
+ * - WCAG AA verified warm washi / sumi / shuin / ice-blue palette + U1 SP-first sizing
+ */
 :root {
-  /* Palette */
-  --sumo-bg: #f4ece0;
-  --sumo-bg-deep: #e8dcc8;
+  /* Sketchbook Washi & Ink Palette */
+  --sumo-bg: #fbf7ee;
+  --sumo-bg-deep: #ece3d2;
   --sumo-paper: #fffdf8;
-  --sumo-paper-alt: #f0e6d4;
-  --sumo-ink: #1f1916;
+  --sumo-paper-alt: #f4ecdc;
+  --sumo-ink: #2b231d;
   --sumo-ink-muted: #5c5047;
-  --sumo-border: #2a211c;
-  --sumo-border-soft: #c7b69b;
-  --sumo-white: #ffffff;
+  --sumo-border: #2b231d;
+  --sumo-border-soft: #c9b48f;
+  --sumo-paper-shadow: #dcd0bc;
+  --sumo-grid-line: rgba(164, 184, 198, 0.21);
+  --sumo-white: #fffdf8;
 
   /* Accents */
-  --sumo-vermilion: #c62828;
-  --sumo-vermilion-dk: #8f1a1a;
+  --sumo-vermilion: #c9312b;
+  --sumo-vermilion-hover: #b82924;
+  --sumo-vermilion-dk: #b71c1c;
+  --sumo-vermilion-soft: #fdecec;
   --sumo-gold: #e5a000;
   --sumo-gold-soft: #fff3cc;
-  --sumo-dohyo: #d8be89;
-  --sumo-dohyo-edge: #a67c37;
+  --sumo-gold-hover: #ffe9a8;
+  --sumo-dohyo: #dfc48e;
+  --sumo-dohyo-edge: #9c7c48;
   --sumo-green: #1e7f55;
+  --sumo-green-soft: #e6f4ec;
+  --sumo-green-dk: #145c3c;
   --sumo-blue: #1a5dc9;
   --sumo-blue-dk: #144496;
+  --sumo-blue-soft: #eaf2fd;
 
   /* Ink Materials */
-  --ink-black: #1f1916;
-  --ink-rubber: #c62828;
+  --ink-black: #2b231d;
+  --ink-rubber: #c9312b;
   --ink-ice: #1a5dc9;
 
-  /* Borders & Paper Shadows */
-  --sumo-frame-border: 2.5px solid var(--sumo-border);
-  --sumo-soft-border: 1.5px solid var(--sumo-border-soft);
-  --sumo-shadow: 0 3px 0 var(--sumo-border);
-  --sumo-shadow-sm: 0 2px 0 var(--sumo-border);
+  /* Strict Unified Borders, Paper Stack Shadows & Radii */
+  --sumo-frame-border: 1.5px solid var(--sumo-border);
+  --sumo-soft-border: 1.5px solid var(--sumo-border);
+  --sumo-dashed-border: 1.5px dashed var(--sumo-border-soft);
+  --sumo-shadow: 0 2px 0 var(--sumo-paper-shadow);
+  --sumo-shadow-sm: 0 2px 0 var(--sumo-paper-shadow);
+  --sumo-radius-card: 18px;
+  --sumo-radius-btn: 14px;
+  --sumo-radius-pill: 9999px;
 
   /* Focus ring */
   --sumo-focus-ring: 3px solid var(--sumo-blue-dk);

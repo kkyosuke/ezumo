@@ -133,12 +133,12 @@ export function drawStudioCanvas(
   const scale = canvasSize / DRAW_CANVAS_SIZE;
   ctx.clearRect(0, 0, canvasSize, canvasSize);
 
-  // Subtle washi grid lines
+  // Warm sketchbook graph grid lines
   ctx.save();
-  ctx.strokeStyle = "rgba(199, 182, 155, 0.32)";
+  ctx.strokeStyle = "rgba(164, 184, 198, 0.24)";
   ctx.lineWidth = 1;
-  const step = canvasSize / 6;
-  for (let i = 1; i < 6; i += 1) {
+  const step = canvasSize / 8;
+  for (let i = 1; i < 8; i += 1) {
     const p = Math.round(step * i) + 0.5;
     ctx.beginPath();
     ctx.moveTo(p, 0);
@@ -149,18 +149,50 @@ export function drawStudioCanvas(
   }
   ctx.restore();
 
-  // Dohyo baseline near bottom (y = 222 in 240 space)
+  // Subtle crimson front-attack zone wash on the RIGHT edge (east wrestler charges RIGHT ->)
+  ctx.save();
+  const frontZoneW = Math.round(canvasSize * 0.2);
+  const frontGrad = ctx.createLinearGradient(canvasSize - frontZoneW, 0, canvasSize, 0);
+  frontGrad.addColorStop(0, "rgba(201, 49, 43, 0)");
+  frontGrad.addColorStop(1, "rgba(201, 49, 43, 0.1)");
+  ctx.fillStyle = frontGrad;
+  ctx.fillRect(canvasSize - frontZoneW, 0, frontZoneW, canvasSize);
+  ctx.strokeStyle = "rgba(201, 49, 43, 0.32)";
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(canvasSize - frontZoneW + 0.5, 10);
+  ctx.lineTo(canvasSize - frontZoneW + 0.5, canvasSize - 14);
+  ctx.stroke();
+  ctx.restore();
+
+  // Dohyo baseline near bottom (y = 222 in 240 space) with rightward charge chevrons
   const floorY = 222 * scale;
   ctx.save();
-  ctx.fillStyle = "rgba(216, 190, 137, 0.38)";
+  ctx.fillStyle = "rgba(223, 196, 142, 0.48)";
   ctx.fillRect(0, floorY, canvasSize, canvasSize - floorY);
-  ctx.strokeStyle = "#a67c37";
+  ctx.strokeStyle = "#9c7c48";
   ctx.lineWidth = 2;
   ctx.setLineDash([7, 5]);
   ctx.beginPath();
   ctx.moveTo(10, floorY);
   ctx.lineTo(canvasSize - 10, floorY);
   ctx.stroke();
+  ctx.setLineDash([]);
+  // Subtle rightward chevrons on the floor pointing toward 正面 (right)
+  ctx.strokeStyle = "rgba(156, 124, 72, 0.72)";
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const midFloorY = floorY + (canvasSize - floorY) / 2;
+  for (let i = 0; i < 3; i += 1) {
+    const cx = canvasSize * (0.42 + i * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(cx - 3, midFloorY - 3);
+    ctx.lineTo(cx + 1.5, midFloorY);
+    ctx.lineTo(cx - 3, midFloorY + 3);
+    ctx.stroke();
+  }
   ctx.restore();
 
   // Optional opponent ghost silhouette for Yokozuna / Challenge counter-design

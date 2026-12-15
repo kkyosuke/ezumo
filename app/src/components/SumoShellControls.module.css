@@ -4,21 +4,75 @@
   gap: 6px;
 }
 
-.iconBtn {
+.pillBtn {
   position: relative;
-  min-width: var(--sumo-touch-min);
+  height: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
-  padding: 0 7px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--sumo-bg);
+  background-color: var(--sumo-paper);
   color: var(--sumo-ink);
-  border: var(--sumo-soft-border);
-  font-size: 0.8125rem;
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-pill);
+  box-shadow: var(--sumo-shadow-sm);
+  font-size: 0.75rem;
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.pillBtn:active {
+  transform: translateY(1.5px);
+  box-shadow: none;
+}
+
+.beyaBtn {
+  width: 50px;
+}
+
+.beyaBtnActive {
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+}
+
+/* Fixed 68px width so ON <-> OFF causes 0px width/position shift */
+.soundBtn {
+  width: 68px;
+  gap: 4px;
+}
+
+.soundBtnMuted {
+  background-color: var(--sumo-paper-alt);
+  color: var(--sumo-ink-muted);
+}
+
+.soundIconSlot {
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.soundLabelSlot {
+  width: 28px;
+  display: inline-block;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.helpBtn {
+  width: var(--sumo-touch-min);
 }
 
 .unreadBadge {
@@ -27,13 +81,14 @@
   right: -5px;
   min-width: 20px;
   height: 20px;
-  padding: 0 4px;
+  padding: 0 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background-color: var(--sumo-vermilion);
   color: var(--sumo-white);
   border: 1.5px solid var(--sumo-ink);
+  border-radius: var(--sumo-radius-pill);
   font-size: 0.75rem;
   font-weight: 900;
   line-height: 1;
@@ -42,16 +97,17 @@
 .helpSection {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   padding: 10px 12px;
   background-color: var(--sumo-bg);
-  border: var(--sumo-soft-border);
+  border: 1.5px solid #e0d3bc;
+  border-radius: var(--sumo-radius-btn);
 }
 
 .helpHeading {
   margin: 0;
   font-size: 0.9375rem;
-  font-weight: 800;
+  font-weight: 900;
   color: var(--sumo-ink);
 }
 
@@ -63,27 +119,5 @@
   gap: 4px;
   font-size: 0.875rem;
   color: var(--sumo-ink);
-}
-
-.audioToggleRow {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.audioToggleBtn {
-  min-height: var(--sumo-touch-min);
-  padding: 6px 8px;
-  background-color: var(--sumo-paper);
-  color: var(--sumo-ink);
-  border: var(--sumo-soft-border);
-  font-size: 0.875rem;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.audioToggleBtnOn {
-  background-color: var(--sumo-vermilion);
-  color: var(--sumo-white);
-  border-color: var(--sumo-ink);
+  line-height: 1.45;
 }

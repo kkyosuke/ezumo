@@ -1,6 +1,8 @@
 "use client";
 
 import { type ReactNode, useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
+import { CloseIcon } from "./EzumoIcons";
 import styles from "./SumoDialog.module.css";
 
 interface SumoDialogProps {
@@ -68,7 +70,7 @@ export function SumoDialog({ open, title, onClose, children }: SumoDialogProps) 
     return null;
   }
 
-  return (
+  const content = (
     <div
       className={styles.backdrop}
       role="presentation"
@@ -96,11 +98,13 @@ export function SumoDialog({ open, title, onClose, children }: SumoDialogProps) 
             onClick={() => onCloseRef.current()}
             aria-label="閉じる"
           >
-            ×
+            <CloseIcon size={18} />
           </button>
         </div>
         <div className={styles.body}>{children}</div>
       </dialog>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }

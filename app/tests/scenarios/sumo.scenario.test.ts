@@ -725,12 +725,16 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
       // Exactly one challenger claims Kinboshi and Yokozuna crown
       const kinboshiWinners = [m1, m2].filter((m) => m.isKinboshi);
       expect(kinboshiWinners.length).toBe(1);
+      const runnerUpMatch = [m1, m2].find((m) => !m.isKinboshi)!;
+      const winnerMatch = kinboshiWinners[0]!;
+      expect(runnerUpMatch.winnerSide).toBe("east");
+      expect(runnerUpMatch.isKinboshi).toBe(false);
+      expect(runnerUpMatch.west.firstDefeat?.challengerName).toBe(winnerMatch.east.name);
       const midYokozunas = await db.select().from(rikishi).where(eq(rikishi.weightClass, "mid"));
       const activeYokoCount = midYokozunas.filter((r) => r.isYokozuna).length;
       expect(activeYokoCount).toBe(1);
 
       // Simultaneous double nextStreakBattle on the winning rikishi must reject one with 409
-      const winnerMatch = kinboshiWinners[0]!;
       const winnerUserId = winnerMatch.east.name === "先着丸" ? "user_race_1" : "user_race_2";
       const raceResults = await Promise.allSettled([
         nextStreakBattle(db, {

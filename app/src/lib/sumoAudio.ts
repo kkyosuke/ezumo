@@ -1,10 +1,25 @@
 export const SOUND_PREF_KEY = "paper_sumo_sound_v1";
 export const BGM_PREF_KEY = "paper_sumo_bgm_v1";
 
-type SumoSfxKind =
-  "tick" | "classUp" | "taiko" | "hyoshigi" | "clash" | "win" | "kinboshi" | "lose";
+export type SumoSfxKind =
+  | "tick"
+  | "classUp"
+  | "taiko"
+  | "hyoshigi"
+  | "clash"
+  | "heavyClash"
+  | "tonton"
+  | "rubberBoing"
+  | "iceSlide"
+  | "crowdRoar"
+  | "edgeWarn"
+  | "win"
+  | "kinboshi"
+  | "lose";
 
 let sharedCtx: AudioContext | null = null;
+let sharedNoiseBuffer: AudioBuffer | null = null;
+let sharedNoiseCtx: AudioContext | null = null;
 const soundListeners = new Set<() => void>();
 const bgmListeners = new Set<() => void>();
 
@@ -118,6 +133,29 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
+function getNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
+  if (sharedNoiseBuffer && sharedNoiseCtx === ctx) {
+    return sharedNoiseBuffer;
+  }
+  try {
+    const sampleRate = ctx.sampleRate || 44_100;
+    const buffer = ctx.createBuffer(1, Math.max(1, Math.floor(sampleRate * 0.45)), sampleRate);
+    const data = buffer.getChannelData(0);
+    // Deterministic LFSR noise for crisp slaps, drum snaps, and crowd cheers
+    let lfsr = 0x6c41;
+    for (let i = 0; i < data.length; i += 1) {
+      const bit = (lfsr ^ (lfsr >> 1)) & 1;
+      lfsr = (lfsr >> 1) | (bit << 14);
+      data[i] = ((lfsr & 0xff) / 127.5 - 1) * 0.85;
+    }
+    sharedNoiseBuffer = buffer;
+    sharedNoiseCtx = ctx;
+    return buffer;
+  } catch {
+    return null;
+  }
+}
+
 function scheduleTone(
   ctx: AudioContext,
   options: {
@@ -127,17 +165,19 @@ function scheduleTone(
     readonly startOffset: number;
     readonly duration: number;
     readonly gainPeak: number;
+    readonly attackSec?: number;
   },
 ): void {
   const now = ctx.currentTime + options.startOffset;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = options.type;
-  osc.frequency.setValueAtTime(options.startFreq, now);
+  osc.frequency.setValueAtTime(Math.max(20, options.startFreq), now);
   osc.frequency.exponentialRampToValueAtTime(Math.max(20, options.endFreq), now + options.duration);
 
+  const attack = Math.min(options.duration * 0.4, options.attackSec ?? 0.01);
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(options.gainPeak, now + 0.012);
+  gain.gain.linearRampToValueAtTime(options.gainPeak, now + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + options.duration);
 
   osc.connect(gain);
@@ -145,6 +185,53 @@ function scheduleTone(
   disconnectNodesOnEnded(osc, [osc, gain]);
   osc.start(now);
   osc.stop(now + options.duration + 0.02);
+}
+
+function scheduleNoiseBurst(
+  ctx: AudioContext,
+  options: {
+    readonly filterType: BiquadFilterType;
+    readonly freqStart: number;
+    readonly freqEnd?: number;
+    readonly q?: number;
+    readonly startOffset: number;
+    readonly duration: number;
+    readonly gainPeak: number;
+    readonly attackSec?: number;
+  },
+): void {
+  const buffer = getNoiseBuffer(ctx);
+  if (!buffer) {
+    return;
+  }
+  const now = ctx.currentTime + options.startOffset;
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = options.filterType;
+  filter.frequency.setValueAtTime(Math.max(40, options.freqStart), now);
+  if (options.freqEnd !== undefined) {
+    filter.frequency.exponentialRampToValueAtTime(
+      Math.max(40, options.freqEnd),
+      now + options.duration,
+    );
+  }
+  if (options.q !== undefined) {
+    filter.Q.setValueAtTime(options.q, now);
+  }
+
+  const gain = ctx.createGain();
+  const attack = Math.min(options.duration * 0.4, options.attackSec ?? 0.008);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(options.gainPeak, now + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + options.duration);
+
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  disconnectNodesOnEnded(src, [src, filter, gain]);
+  src.start(now);
+  src.stop(now + Math.min(0.44, options.duration + 0.02));
 }
 
 export function playSumoSfx(kind: SumoSfxKind): void {
@@ -157,11 +244,11 @@ export function playSumoSfx(kind: SumoSfxKind): void {
     case "tick":
       scheduleTone(ctx, {
         type: "triangle",
-        startFreq: 520,
-        endFreq: 400,
+        startFreq: 540,
+        endFreq: 410,
         startOffset: 0,
-        duration: 0.04,
-        gainPeak: 0.05,
+        duration: 0.045,
+        gainPeak: 0.055,
       });
       break;
     case "classUp":
@@ -175,42 +262,186 @@ export function playSumoSfx(kind: SumoSfxKind): void {
       });
       break;
     case "hyoshigi":
-      // Classic wooden sumo clapper pair ("kan-kan!")
+      // Classic wooden sumo clapper pair ("kan-kan!") with crisp transient snap
       scheduleTone(ctx, {
         type: "square",
-        startFreq: 1450,
-        endFreq: 980,
+        startFreq: 1480,
+        endFreq: 1020,
         startOffset: 0,
         duration: 0.06,
-        gainPeak: 0.14,
+        gainPeak: 0.12,
+      });
+      scheduleNoiseBurst(ctx, {
+        filterType: "bandpass",
+        freqStart: 2200,
+        q: 3.5,
+        startOffset: 0,
+        duration: 0.04,
+        gainPeak: 0.09,
       });
       scheduleTone(ctx, {
         type: "square",
-        startFreq: 1520,
-        endFreq: 1020,
+        startFreq: 1560,
+        endFreq: 1060,
         startOffset: 0.14,
         duration: 0.07,
-        gainPeak: 0.14,
+        gainPeak: 0.13,
+      });
+      scheduleNoiseBurst(ctx, {
+        filterType: "bandpass",
+        freqStart: 2400,
+        q: 3.5,
+        startOffset: 0.14,
+        duration: 0.045,
+        gainPeak: 0.09,
       });
       break;
     case "taiko":
+      // Deep resonant O-daiko boom + taut skin slap
       scheduleTone(ctx, {
         type: "sine",
-        startFreq: 155,
-        endFreq: 52,
+        startFreq: 162,
+        endFreq: 48,
         startOffset: 0,
-        duration: 0.28,
-        gainPeak: 0.25,
+        duration: 0.32,
+        gainPeak: 0.28,
+      });
+      scheduleNoiseBurst(ctx, {
+        filterType: "lowpass",
+        freqStart: 620,
+        freqEnd: 160,
+        startOffset: 0,
+        duration: 0.09,
+        gainPeak: 0.14,
+      });
+      break;
+    case "tonton":
+      // Paper-sumo cardboard box tap ("tonton!")
+      scheduleTone(ctx, {
+        type: "triangle",
+        startFreq: 235,
+        endFreq: 112,
+        startOffset: 0,
+        duration: 0.075,
+        gainPeak: 0.16,
+      });
+      scheduleNoiseBurst(ctx, {
+        filterType: "bandpass",
+        freqStart: 950,
+        q: 1.8,
+        startOffset: 0,
+        duration: 0.045,
+        gainPeak: 0.1,
       });
       break;
     case "clash":
+      // Crisp sumo palm slap ("bachin!") + body thud
+      scheduleNoiseBurst(ctx, {
+        filterType: "bandpass",
+        freqStart: 1650,
+        freqEnd: 620,
+        q: 1.4,
+        startOffset: 0,
+        duration: 0.085,
+        gainPeak: 0.18,
+      });
       scheduleTone(ctx, {
-        type: "sawtooth",
-        startFreq: 210,
-        endFreq: 68,
+        type: "sine",
+        startFreq: 185,
+        endFreq: 62,
         startOffset: 0,
         duration: 0.11,
-        gainPeak: 0.15,
+        gainPeak: 0.19,
+      });
+      break;
+    case "heavyClash":
+      // Heavy collision ("dosu!") with deep sub punch + sharp slap crack
+      scheduleNoiseBurst(ctx, {
+        filterType: "bandpass",
+        freqStart: 2100,
+        freqEnd: 460,
+        q: 1.1,
+        startOffset: 0,
+        duration: 0.12,
+        gainPeak: 0.24,
+      });
+      scheduleTone(ctx, {
+        type: "sine",
+        startFreq: 150,
+        endFreq: 42,
+        startOffset: 0,
+        duration: 0.2,
+        gainPeak: 0.28,
+      });
+      scheduleTone(ctx, {
+        type: "sawtooth",
+        startFreq: 220,
+        endFreq: 75,
+        startOffset: 0.01,
+        duration: 0.09,
+        gainPeak: 0.11,
+      });
+      break;
+    case "rubberBoing":
+      // Elastic red-rubber rebound ("biyo-n!")
+      scheduleTone(ctx, {
+        type: "sine",
+        startFreq: 210,
+        endFreq: 520,
+        startOffset: 0,
+        duration: 0.11,
+        gainPeak: 0.16,
+      });
+      scheduleTone(ctx, {
+        type: "triangle",
+        startFreq: 520,
+        endFreq: 290,
+        startOffset: 0.09,
+        duration: 0.13,
+        gainPeak: 0.13,
+      });
+      break;
+    case "iceSlide":
+      // Crisp blue-ice glide ("tsuru!")
+      scheduleNoiseBurst(ctx, {
+        filterType: "highpass",
+        freqStart: 3200,
+        freqEnd: 5400,
+        startOffset: 0,
+        duration: 0.11,
+        gainPeak: 0.09,
+      });
+      scheduleTone(ctx, {
+        type: "sine",
+        startFreq: 1320,
+        endFreq: 1860,
+        startOffset: 0,
+        duration: 0.09,
+        gainPeak: 0.075,
+      });
+      break;
+    case "crowdRoar":
+      // Warm stadium cheer swell on big throws & finishes
+      scheduleNoiseBurst(ctx, {
+        filterType: "bandpass",
+        freqStart: 620,
+        freqEnd: 920,
+        q: 0.9,
+        startOffset: 0,
+        duration: 0.38,
+        gainPeak: 0.14,
+        attackSec: 0.09,
+      });
+      break;
+    case "edgeWarn":
+      // Taut rim warning beat at tawara brink
+      scheduleTone(ctx, {
+        type: "triangle",
+        startFreq: 680,
+        endFreq: 520,
+        startOffset: 0,
+        duration: 0.06,
+        gainPeak: 0.09,
       });
       break;
     case "win":
@@ -235,7 +466,7 @@ export function playSumoSfx(kind: SumoSfxKind): void {
         startFreq: 784,
         endFreq: 784,
         startOffset: 0.22,
-        duration: 0.26,
+        duration: 0.28,
         gainPeak: 0.2,
       });
       break;
@@ -243,10 +474,20 @@ export function playSumoSfx(kind: SumoSfxKind): void {
       scheduleTone(ctx, {
         type: "sine",
         startFreq: 150,
-        endFreq: 55,
+        endFreq: 52,
         startOffset: 0,
-        duration: 0.25,
-        gainPeak: 0.24,
+        duration: 0.28,
+        gainPeak: 0.26,
+      });
+      scheduleNoiseBurst(ctx, {
+        filterType: "bandpass",
+        freqStart: 700,
+        freqEnd: 1100,
+        q: 0.8,
+        startOffset: 0.04,
+        duration: 0.4,
+        gainPeak: 0.16,
+        attackSec: 0.1,
       });
       scheduleTone(ctx, {
         type: "triangle",
@@ -269,7 +510,7 @@ export function playSumoSfx(kind: SumoSfxKind): void {
         startFreq: 880,
         endFreq: 1174,
         startOffset: 0.34,
-        duration: 0.36,
+        duration: 0.38,
         gainPeak: 0.22,
       });
       break;

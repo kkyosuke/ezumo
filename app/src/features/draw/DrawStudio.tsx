@@ -3,6 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  FlipIcon,
+  TrashIcon,
+  UndoIcon,
+} from "@/components/EzumoIcons";
 import { RikishiPreview } from "@/components/RikishiPreview";
 import { SumoDialog } from "@/components/SumoDialog";
 import { readSavedAuthorName, saveAuthorName } from "@/lib/authorStorage";
@@ -90,7 +97,7 @@ export function DrawStudio({
   const [material, setMaterial] = useState<InkMaterial>("black");
   const [showCog, setShowCog] = useState(true);
   const [showGhost, setShowGhost] = useState(Boolean(targetOpponent));
-  const [canvasCssSize, setCanvasCssSize] = useState(280);
+  const [canvasCssSize, setCanvasCssSize] = useState(260);
 
   const [trialVerdict, setTrialVerdict] = useState<string | null>(null);
   const [trialPose, setTrialPose] = useState<TrialDropFrame | null>(null);
@@ -165,7 +172,7 @@ export function DrawStudio({
     }
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
-      const side = Math.max(160, Math.floor(Math.min(rect.width - 8, rect.height - 8)));
+      const side = Math.max(156, Math.floor(Math.min(rect.width - 8, rect.height - 8)));
       setCanvasCssSize(side);
     };
     updateSize();
@@ -312,6 +319,20 @@ export function DrawStudio({
     finishActiveStroke(event.pointerId);
   };
 
+  const handleFlipHorizontal = () => {
+    if (strokesRef.current.length === 0) {
+      return;
+    }
+    cancelTrial();
+    playSumoSfx("tick");
+    const flipped: InkStroke[] = strokesRef.current.map((s) => ({
+      mat: s.mat,
+      pts: s.pts.map((p): StrokePoint => [Math.round((DRAW_CANVAS_SIZE - p[0]) * 10) / 10, p[1]]),
+    }));
+    commitStrokes(flipped);
+    setTrialVerdict("左右を反転しました（右が正面です）");
+  };
+
   const handleUndo = () => {
     cancelTrial();
     setTrialVerdict(null);
@@ -428,10 +449,10 @@ export function DrawStudio({
 
   const baseModeCaption =
     mode === "yokozuna" && targetOpponent
-      ? `横綱特攻: ${targetOpponent.name}（上限${maxInkPercent}%）`
+      ? `横綱特攻: ${targetOpponent.name}（上限${maxInkPercent}%）· 先着1名で金星`
       : mode === "challenge" && targetOpponent
         ? `指名挑戦: ${targetOpponent.name}（上限${maxInkPercent}%）`
-        : "勝ち抜き場所（階級自動判定）";
+        : "勝ち抜き場所（描いたインク量で階級自動判定）";
 
   const modeCaption = overInkCap
     ? `インク超過（上限${maxInkPercent}%）—「戻す」か「全消し」で調整しよう`
@@ -439,13 +460,21 @@ export function DrawStudio({
       ? `${baseModeCaption} · 改良元「${baseRikishiName}」`
       : baseModeCaption;
 
+  const backHref =
+    mode === "yokozuna"
+      ? `/yokozuna?class=${targetWeightClass ?? "mid"}`
+      : mode === "challenge" && targetOpponent
+        ? `/c/${encodeURIComponent(targetOpponent.id)}`
+        : "/";
+
   return (
     <section className={styles.root} aria-label="お絵描きスタジオ">
       <div className={styles.statusCard}>
         <div className={styles.statusRow}>
           <div className={styles.statusLeft}>
-            <Link href="/" prefetch={false} className={styles.backChip}>
-              ← 戻る
+            <Link href={backHref} prefetch={false} className={styles.backChip}>
+              <ArrowLeftIcon size={14} />
+              <span>戻る</span>
             </Link>
             <span className={styles.classBadge} data-testid="draw-class-label">
               {classLabel}
@@ -494,7 +523,7 @@ export function DrawStudio({
         <canvas
           ref={canvasRef}
           data-testid="draw-canvas"
-          aria-label="力士のお絵描きキャンバス"
+          aria-label="力士のお絵描きキャンバス（右側が正面）"
           className={styles.canvas}
           style={{ width: canvasCssSize, height: canvasCssSize }}
           onPointerDown={handlePointerDown}
@@ -503,6 +532,53 @@ export function DrawStudio({
           onPointerCancel={handlePointerEnd}
           onLostPointerCapture={handlePointerEnd}
         />
+
+        {/* Non-blocking facing orientation cues */}
+        <span className={styles.facingBack} aria-hidden="true" data-testid="draw-facing-back">
+          背中
+        </span>
+
+        <div className={styles.facingFrontRail} aria-hidden="true" data-testid="draw-facing-front">
+          <span className={styles.facingFrontBadge}>
+            <span>正面</span>
+            <ArrowRightIcon size={12} />
+          </span>
+          <span className={styles.facingOppHint}>← 相手</span>
+        </div>
+
+        {strokes.length === 0 ? (
+          <div className={styles.emptyGuide} aria-hidden="true">
+            <svg viewBox="0 0 120 96" width={108} height={86} className={styles.emptyGuideSvg}>
+              <circle
+                cx="64"
+                cy="24"
+                r="12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeDasharray="4 3"
+              />
+              <path
+                d="M36 66 C38 42 74 38 82 54 L96 48 M78 66 L94 74 M44 68 L36 86 M66 68 L74 86"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeDasharray="4 3"
+              />
+              <path
+                d="M84 26 L108 26 M102 20 L108 26 L102 32"
+                fill="none"
+                stroke="#c9312b"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className={styles.emptyGuideText}>右向き（正面 →）で描こう</span>
+          </div>
+        ) : null}
+
         <div className={styles.overlayTopRight}>
           <button
             type="button"
@@ -526,6 +602,7 @@ export function DrawStudio({
             試落
           </button>
         </div>
+
         {trialVerdict ? (
           <output className={styles.verdictToast} aria-live="polite" data-testid="trial-verdict">
             {trialVerdict}
@@ -533,15 +610,16 @@ export function DrawStudio({
         ) : null}
       </div>
 
-      <div className={styles.toolRow}>
-        <fieldset className={styles.matGroup} aria-label="インク材質">
+      <div className={styles.toolDeck}>
+        <fieldset className={styles.toolRow3} aria-label="インク材質">
           <button
             type="button"
             aria-pressed={material === "black"}
             className={`${styles.toolBtn} ${material === "black" ? styles.matBlackActive : ""}`}
             onClick={() => setMaterial("black")}
           >
-            黒・標準
+            <span className={`${styles.inkDot} ${styles.inkDotBlack}`} aria-hidden="true" />
+            <span>黒・標準</span>
           </button>
           <button
             type="button"
@@ -549,7 +627,8 @@ export function DrawStudio({
             className={`${styles.toolBtn} ${material === "red" ? styles.matRedActive : ""}`}
             onClick={() => setMaterial("red")}
           >
-            赤・ゴム
+            <span className={`${styles.inkDot} ${styles.inkDotRubber}`} aria-hidden="true" />
+            <span>赤・ゴム</span>
           </button>
           <button
             type="button"
@@ -557,15 +636,40 @@ export function DrawStudio({
             className={`${styles.toolBtn} ${material === "blue" ? styles.matBlueActive : ""}`}
             onClick={() => setMaterial("blue")}
           >
-            青・氷
+            <span className={`${styles.inkDot} ${styles.inkDotIce}`} aria-hidden="true" />
+            <span>青・氷</span>
           </button>
         </fieldset>
-        <div className={styles.editGroup}>
-          <button type="button" className={styles.toolBtn} onClick={handleUndo}>
-            戻す
+
+        <div className={styles.toolRow3}>
+          <button
+            type="button"
+            className={styles.toolBtn}
+            onClick={handleFlipHorizontal}
+            disabled={strokes.length === 0}
+            aria-label="描いた力士を左右反転する"
+            data-testid="draw-flip-btn"
+          >
+            <FlipIcon size={15} />
+            <span>反転</span>
           </button>
-          <button type="button" className={styles.toolBtn} onClick={handleClear}>
-            全消し
+          <button
+            type="button"
+            className={styles.toolBtn}
+            onClick={handleUndo}
+            disabled={strokes.length === 0}
+          >
+            <UndoIcon size={15} />
+            <span>戻す</span>
+          </button>
+          <button
+            type="button"
+            className={styles.toolBtn}
+            onClick={handleClear}
+            disabled={strokes.length === 0}
+          >
+            <TrashIcon size={15} />
+            <span>全消し</span>
           </button>
         </div>
       </div>

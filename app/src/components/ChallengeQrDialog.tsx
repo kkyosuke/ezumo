@@ -7,6 +7,7 @@ import { buildQrSvgPath, encodeQrCode, type QrMatrix, renderQrToCanvas } from "@
 import { normalizePublicUrl } from "@/lib/siteUrl";
 import { playSumoSfx } from "@/lib/sumoAudio";
 import styles from "./ChallengeQrDialog.module.css";
+import { LinkIcon, QrIcon } from "./EzumoIcons";
 import { SumoDialog } from "./SumoDialog";
 
 interface ChallengeQrDialogProps {
@@ -39,17 +40,17 @@ async function renderChallengeQrCardPng(
     return null;
   }
 
-  ctx.fillStyle = "#f7f1e3";
+  ctx.fillStyle = "#fbf7ee";
   ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = "#1f1916";
-  ctx.lineWidth = 8;
+  ctx.strokeStyle = "#2b231d";
+  ctx.lineWidth = 6;
   ctx.strokeRect(14, 14, width - 28, height - 28);
 
-  ctx.fillStyle = "#1f1916";
+  ctx.fillStyle = "#2b231d";
   ctx.fillRect(14, 14, width - 28, 66);
-  ctx.fillStyle = "#c62828";
+  ctx.fillStyle = "#c9312b";
   ctx.fillRect(30, 26, 42, 42);
-  ctx.fillStyle = "#fffdf7";
+  ctx.fillStyle = "#fffdf8";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = '900 24px "Hiragino Mincho ProN", "Yu Mincho", serif';
@@ -62,19 +63,19 @@ async function renderChallengeQrCardPng(
   const qrSize = 360;
   const qrX = (width - qrSize) / 2;
   const qrY = 104;
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = "#fffdf8";
   ctx.fillRect(qrX - 6, qrY - 6, qrSize + 12, qrSize + 12);
   renderQrToCanvas(ctx, matrix, qrX, qrY, qrSize, { quietZoneModules: 4 });
-  ctx.strokeStyle = "#1f1916";
+  ctx.strokeStyle = "#2b231d";
   ctx.lineWidth = 3;
   ctx.strokeRect(qrX - 6, qrY - 6, qrSize + 12, qrSize + 12);
 
-  ctx.fillStyle = "#1f1916";
+  ctx.fillStyle = "#2b231d";
   ctx.textAlign = "center";
   ctx.font = '900 28px "Hiragino Mincho ProN", "Yu Mincho", serif';
   ctx.fillText(`「${rikishiName}」に挑め！`, width / 2, 514, width - 56);
 
-  ctx.fillStyle = "#544a42";
+  ctx.fillStyle = "#5c5047";
   ctx.font = '700 18px "Hiragino Sans", sans-serif';
   ctx.fillText("スマホカメラで読み取って1タップ対戦", width / 2, 558, width - 56);
 
@@ -226,7 +227,7 @@ export function ChallengeQrDialog({
                 height={encoded.svg.viewBoxSize}
                 fill="#ffffff"
               />
-              <path d={encoded.svg.pathData} fill="#1f1916" />
+              <path d={encoded.svg.pathData} fill="#2b231d" />
             </svg>
           </div>
         ) : (
@@ -247,7 +248,8 @@ export function ChallengeQrDialog({
             disabled={!safeUrl}
             data-testid="challenge-qr-copy-btn"
           >
-            URLをコピー
+            <LinkIcon size={15} />
+            <span>URLをコピー</span>
           </button>
           <button
             type="button"
@@ -256,7 +258,8 @@ export function ChallengeQrDialog({
             disabled={!encoded || saving}
             data-testid="challenge-qr-download-btn"
           >
-            {saving ? "保存中…" : "QR画像を保存"}
+            <QrIcon size={15} />
+            <span>{saving ? "保存中…" : "QR画像を保存"}</span>
           </button>
         </div>
 

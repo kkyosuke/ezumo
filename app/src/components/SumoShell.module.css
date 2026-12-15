@@ -8,20 +8,25 @@
 }
 
 .frame {
+  position: relative;
   width: 100%;
   max-width: var(--sumo-max-width);
   height: 100%;
   display: flex;
   flex-direction: column;
   background-color: var(--sumo-bg);
-  border-left: var(--sumo-soft-border);
-  border-right: var(--sumo-soft-border);
+  background-image:
+    linear-gradient(var(--sumo-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sumo-grid-line) 1px, transparent 1px);
+  background-size: 18px 18px;
+  border-left: var(--sumo-frame-border);
+  border-right: var(--sumo-frame-border);
   overflow: hidden;
 }
 
 .header {
-  height: 54px;
-  min-height: 54px;
+  height: 56px;
+  min-height: 56px;
   padding: 0 12px;
   display: flex;
   align-items: center;
@@ -41,15 +46,44 @@
 
 .brandLogo {
   display: block;
-  height: 38px;
+  height: 36px;
   width: auto;
   max-width: 100%;
+}
+
+.topBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-pill);
+  box-shadow: var(--sumo-shadow-sm);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--sumo-ink);
+  white-space: nowrap;
+}
+
+.topBadgeDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--sumo-green);
+  flex-shrink: 0;
+}
+
+.topSpacer {
+  width: 1px;
+  height: 1px;
 }
 
 .actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .main {
@@ -58,7 +92,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 12px;
+  padding: 10px 12px 12px;
   gap: 10px;
 }
 

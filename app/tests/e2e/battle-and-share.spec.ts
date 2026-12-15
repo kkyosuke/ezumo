@@ -35,7 +35,7 @@ async function assertU1Viewport(page: Page, expectMinCtaHeight = 0) {
   if (expectMinCtaHeight > 0) {
     const cta = page
       .locator("a, button")
-      .filter({ hasText: /次の相手へ|リベンジ/ })
+      .filter({ hasText: /次の相手へ|リベンジ|新横綱|番付/ })
       .first();
     const box = await cta.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(expectMinCtaHeight);
@@ -84,9 +84,10 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
     await expect(page.getByTestId("battle-stage-canvas")).toBeVisible();
     await assertU1Viewport(page);
 
-    // Tap cheer visual flourish & wait for clock to tick forward
+    // Tap cheer visual flourish & wait for clock to tick forward (after opening ritual)
     await page.getByTestId("cheer-btn").click();
-    await expect(page.getByTestId("battle-clock")).not.toHaveText("0.0s", { timeout: 4000 });
+    await expect(page.getByTestId("cheer-btn")).toContainText("×1");
+    await expect(page.getByTestId("battle-clock")).not.toHaveText("0.0s", { timeout: 5000 });
 
     // Skip to S6 result view and validate U1 layout + 64px primary CTA
     await page.getByTestId("skip-battle-btn").click();

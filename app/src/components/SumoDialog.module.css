@@ -2,7 +2,8 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background-color: rgba(31, 25, 22, 0.58);
+  background-color: rgba(43, 35, 29, 0.52);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -19,55 +20,70 @@
   position: static;
   margin: 0;
   padding: 0;
-  color: inherit;
+  color: var(--sumo-ink);
   width: 100%;
-  max-width: 436px;
-  max-height: 86dvh;
+  max-width: 432px;
+  max-height: 88dvh;
   display: flex;
   flex-direction: column;
   background-color: var(--sumo-paper);
   border: var(--sumo-frame-border);
-  box-shadow: 0 6px 0 var(--sumo-border);
+  border-radius: var(--sumo-radius-card);
+  box-shadow: var(--sumo-shadow);
   overflow: hidden;
 }
 
 .header {
-  min-height: 52px;
-  padding: 6px 8px 6px 14px;
+  min-height: 54px;
+  padding: 6px 8px 6px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background-color: var(--sumo-ink);
-  color: var(--sumo-white);
+  background-color: var(--sumo-paper);
+  border-bottom: 1.5px solid #e6dbc6;
+  color: var(--sumo-ink);
 }
 
 .title {
   margin: 0;
   font-family: var(--sumo-font-display);
   font-size: 1rem;
-  font-weight: 800;
+  font-weight: 900;
+  line-height: 1.25;
 }
 
 .closeBtn {
+  width: var(--sumo-touch-min);
+  height: var(--sumo-touch-min);
   min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: transparent;
-  color: var(--sumo-white);
-  border: 1.5px solid rgba(255, 255, 255, 0.45);
-  font-size: 1.125rem;
-  font-weight: 800;
+  background-color: var(--sumo-paper);
+  color: var(--sumo-ink);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-pill);
+  box-shadow: var(--sumo-shadow-sm);
   cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    background-color 0.12s ease;
+}
+
+.closeBtn:active {
+  transform: translateY(1.5px);
+  box-shadow: none;
 }
 
 .body {
-  padding: 14px;
+  padding: 12px 14px 14px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   font-size: 0.875rem;
 }

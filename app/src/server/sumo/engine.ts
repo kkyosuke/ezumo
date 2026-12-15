@@ -232,7 +232,17 @@ export function simulateSumoMatch(input: SimulateMatchInput): SimulateMatchResul
           eastBuilt.body.velocity.x - westBuilt.body.velocity.x,
           eastBuilt.body.velocity.y - westBuilt.body.velocity.y,
         );
-        stepImpact = Math.max(stepImpact, Math.min(1, relSpeed / 6));
+        // More sensitive impact normalization so medium clashes spark & heavy slams hit 0.8-1.0
+        stepImpact = Math.max(stepImpact, Math.min(1, relSpeed / 4.2));
+      } else if (
+        (aLabel === "dohyo" && (bLabel === "east" || bLabel === "west")) ||
+        (bLabel === "dohyo" && (aLabel === "east" || aLabel === "west"))
+      ) {
+        const fighter = aLabel === "dohyo" ? pair.bodyB.parent : pair.bodyA.parent;
+        const slamSpeed = Math.abs(fighter.velocity.y);
+        if (slamSpeed > 2.2) {
+          stepImpact = Math.max(stepImpact, Math.min(0.42, slamSpeed / 7.5));
+        }
       }
     }
   });
@@ -251,48 +261,69 @@ export function simulateSumoMatch(input: SimulateMatchInput): SimulateMatchResul
     const phase = getBattlePhase(step);
 
     if (step > 0) {
-      if (phase === 1 && step % 10 === 0) {
-        const jitterE = 0.85 + rng() * 0.35;
-        const jitterW = 0.85 + rng() * 0.35;
-        const dirE = eastBuilt.body.position.x < westBuilt.body.position.x ? 1 : -1;
-        const dirW = -dirE;
-        Matter.Body.applyForce(eastBuilt.body, eastBuilt.body.position, {
-          x: dirE * 0.011 * eastBuilt.body.mass * eastBuilt.agility * jitterE,
-          y: -0.006 * eastBuilt.body.mass * eastBuilt.agility,
-        });
-        Matter.Body.applyForce(westBuilt.body, westBuilt.body.position, {
-          x: dirW * 0.011 * westBuilt.body.mass * westBuilt.agility * jitterW,
-          y: -0.006 * westBuilt.body.mass * westBuilt.agility,
-        });
-      } else if (phase === 2 && step % 9 === 0) {
-        const tapE = (rng() - 0.32) * 0.012;
-        const tapW = (rng() - 0.32) * 0.012;
+      if (phase === 1) {
+        // Opening tachiai dash burst right at the start so both wrestlers slam into center quickly
+        if (step === 4 || step === 10 || step === 16) {
+          const lungeE = 0.0145 * (0.9 + rng() * 0.25);
+          const lungeW = 0.0145 * (0.9 + rng() * 0.25);
+          const dirE = eastBuilt.body.position.x < westBuilt.body.position.x ? 1 : -1;
+          Matter.Body.applyForce(eastBuilt.body, eastBuilt.body.position, {
+            x: dirE * lungeE * eastBuilt.body.mass * eastBuilt.agility,
+            y: -0.0085 * eastBuilt.body.mass * eastBuilt.agility,
+          });
+          Matter.Body.applyForce(westBuilt.body, westBuilt.body.position, {
+            x: -dirE * lungeW * westBuilt.body.mass * westBuilt.agility,
+            y: -0.0085 * westBuilt.body.mass * westBuilt.agility,
+          });
+        } else if (step % 9 === 0) {
+          // Rhythmic paper-sumo "tonton" board-tap hops and forward charges
+          const jitterE = 0.85 + rng() * 0.4;
+          const jitterW = 0.85 + rng() * 0.4;
+          const dirE = eastBuilt.body.position.x < westBuilt.body.position.x ? 1 : -1;
+          const dirW = -dirE;
+          Matter.Body.applyForce(eastBuilt.body, eastBuilt.body.position, {
+            x: dirE * 0.0125 * eastBuilt.body.mass * eastBuilt.agility * jitterE,
+            y: -(0.007 + rng() * 0.0055) * eastBuilt.body.mass * eastBuilt.agility,
+          });
+          Matter.Body.applyForce(westBuilt.body, westBuilt.body.position, {
+            x: dirW * 0.0125 * westBuilt.body.mass * westBuilt.agility * jitterW,
+            y: -(0.007 + rng() * 0.0055) * westBuilt.body.mass * westBuilt.agility,
+          });
+        }
+      } else if (phase === 2 && step % 8 === 0) {
+        // Phase 2 grapple: rhythmic tonton taps + periodic explosive tsuppari thrusts
+        const isTsuppari = step % 24 === 0;
+        const baseScale = isTsuppari ? 0.0175 : 0.0125;
+        const tapE = (rng() - (isTsuppari ? 0.14 : 0.28)) * baseScale;
+        const tapW = (rng() - (isTsuppari ? 0.14 : 0.28)) * baseScale;
         const centerDirE = Math.sign(westBuilt.body.position.x - eastBuilt.body.position.x) || 1;
         const centerDirW = -centerDirE;
+        const hopE = (isTsuppari ? 0.009 : 0.006) + rng() * 0.0065;
+        const hopW = (isTsuppari ? 0.009 : 0.006) + rng() * 0.0065;
         Matter.Body.applyForce(eastBuilt.body, eastBuilt.body.position, {
           x: centerDirE * tapE * eastBuilt.body.mass * eastBuilt.agility,
-          y: -(0.005 + rng() * 0.006) * eastBuilt.body.mass * eastBuilt.agility,
+          y: -hopE * eastBuilt.body.mass * eastBuilt.agility,
         });
         Matter.Body.applyForce(westBuilt.body, westBuilt.body.position, {
           x: centerDirW * tapW * westBuilt.body.mass * westBuilt.agility,
-          y: -(0.005 + rng() * 0.006) * westBuilt.body.mass * westBuilt.agility,
+          y: -hopW * westBuilt.body.mass * westBuilt.agility,
         });
       } else if (phase === 3) {
         const progress = (step - PHASE2_END_STEP) / (MAX_STEPS - PHASE2_END_STEP);
         dohyoTilt =
-          Math.sin(progress * Math.PI * 3.5) * (0.07 + progress * 0.14) +
-          suddenDeathBias * progress * 0.12;
+          Math.sin(progress * Math.PI * 3.5) * (0.075 + progress * 0.145) +
+          suddenDeathBias * progress * 0.125;
         Matter.Body.setAngle(dohyoPlank, dohyoTilt);
         if (step % 7 === 0) {
-          const push = (0.009 + progress * 0.012) * (0.7 + rng() * 0.6);
+          const push = (0.0105 + progress * 0.0135) * (0.72 + rng() * 0.58);
           const dirE = Math.sign(westBuilt.body.position.x - eastBuilt.body.position.x) || 1;
           Matter.Body.applyForce(eastBuilt.body, eastBuilt.body.position, {
             x: dirE * push * eastBuilt.body.mass * eastBuilt.agility,
-            y: -(0.008 + progress * 0.006) * eastBuilt.body.mass * eastBuilt.agility,
+            y: -(0.009 + progress * 0.0065) * eastBuilt.body.mass * eastBuilt.agility,
           });
           Matter.Body.applyForce(westBuilt.body, westBuilt.body.position, {
             x: -dirE * push * westBuilt.body.mass * westBuilt.agility,
-            y: -(0.008 + progress * 0.006) * westBuilt.body.mass * westBuilt.agility,
+            y: -(0.009 + progress * 0.0065) * westBuilt.body.mass * westBuilt.agility,
           });
         }
       }

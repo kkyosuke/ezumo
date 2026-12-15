@@ -3,7 +3,16 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ChallengeQrDialog } from "@/components/ChallengeQrDialog";
+import {
+  ArrowLeftIcon,
+  LinkIcon,
+  PencilIcon,
+  PlayIcon,
+  QrIcon,
+  StarIcon,
+} from "@/components/EzumoIcons";
 import { RikishiPreview } from "@/components/RikishiPreview";
+import { SegmentedTabs, type SegmentedTabItem } from "@/components/SegmentedTabs";
 import { BEYA_READ_EVENT } from "@/components/SumoShellControls";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import { buildChallengeUrl, isSafeGoogleOAuthRedirectUrl } from "@/lib/siteUrl";
@@ -23,6 +32,7 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
   const [tab, setTab] = useState<BeyaTab>(
     initialData.defenseLogs.length > 0 || initialData.unreadDefenses > 0 ? "defenses" : "rikishi",
   );
+  const [slideDir, setSlideDir] = useState<"left" | "right" | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [qrTarget, setQrTarget] = useState<{ readonly id: string; readonly name: string } | null>(
@@ -119,17 +129,44 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
     }
   };
 
+  const beyaTabs: readonly SegmentedTabItem<BeyaTab>[] = [
+    {
+      id: "defenses",
+      label: `防衛 (${initialData.defenseLogs.length})`,
+      domId: "beya-tab-defenses",
+      controls: "beya-tabpanel",
+    },
+    {
+      id: "rikishi",
+      label: `自分の力士 (${initialData.myRikishi.length})`,
+      domId: "beya-tab-rikishi",
+      controls: "beya-tabpanel",
+    },
+    {
+      id: "kinboshi",
+      label: `金星 (${initialData.earnedKinboshi.length})`,
+      domId: "beya-tab-kinboshi",
+      controls: "beya-tabpanel",
+    },
+  ];
+
   const activeTabId = `beya-tab-${tab}`;
 
   return (
     <section className={styles.root} aria-label="マイ部屋と留守番防衛ログ">
       <div className={styles.topBar}>
-        <Link href="/" prefetch={false} className={styles.navBtn}>
-          ← 戻る
+        <Link href="/" prefetch={false} className={styles.navPill}>
+          <ArrowLeftIcon size={15} />
+          <span>戻る</span>
         </Link>
         <h1 className={styles.heading}>マイ部屋・留守番防衛</h1>
-        <Link href="/draw?mode=streak" prefetch={false} className={styles.navBtn}>
-          描く
+        <Link
+          href="/draw?mode=streak"
+          prefetch={false}
+          className={`${styles.navPill} ${styles.navPillAccent}`}
+        >
+          <PencilIcon size={15} />
+          <span>描く</span>
         </Link>
       </div>
 
@@ -156,43 +193,30 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
         </div>
       </div>
 
-      <div className={styles.tabs} role="tablist" aria-label="マイ部屋カテゴリ">
-        <button
-          id="beya-tab-defenses"
-          type="button"
-          role="tab"
-          aria-selected={tab === "defenses"}
-          aria-controls="beya-tabpanel"
-          className={`${styles.tabBtn} ${tab === "defenses" ? styles.tabBtnActive : ""}`}
-          onClick={() => setTab("defenses")}
-        >
-          防衛ログ ({initialData.defenseLogs.length})
-        </button>
-        <button
-          id="beya-tab-rikishi"
-          type="button"
-          role="tab"
-          aria-selected={tab === "rikishi"}
-          aria-controls="beya-tabpanel"
-          className={`${styles.tabBtn} ${tab === "rikishi" ? styles.tabBtnActive : ""}`}
-          onClick={() => setTab("rikishi")}
-        >
-          自分の力士 ({initialData.myRikishi.length})
-        </button>
-        <button
-          id="beya-tab-kinboshi"
-          type="button"
-          role="tab"
-          aria-selected={tab === "kinboshi"}
-          aria-controls="beya-tabpanel"
-          className={`${styles.tabBtn} ${tab === "kinboshi" ? styles.tabBtnActive : ""}`}
-          onClick={() => setTab("kinboshi")}
-        >
-          金星 ({initialData.earnedKinboshi.length})
-        </button>
-      </div>
+      <SegmentedTabs
+        items={beyaTabs}
+        value={tab}
+        onChange={(next, dir) => {
+          playSumoSfx("tick");
+          setSlideDir(dir);
+          setTab(next);
+        }}
+        ariaLabel="マイ部屋カテゴリ"
+      />
 
-      <div id="beya-tabpanel" role="tabpanel" aria-labelledby={activeTabId} className={styles.list}>
+      <div
+        key={tab}
+        id="beya-tabpanel"
+        role="tabpanel"
+        aria-labelledby={activeTabId}
+        className={`${styles.list} ${
+          slideDir === "right"
+            ? styles.slideFromRight
+            : slideDir === "left"
+              ? styles.slideFromLeft
+              : ""
+        }`}
+      >
         {tab === "defenses" ? (
           initialData.defenseLogs.length === 0 ? (
             <div className={styles.emptyBox}>
@@ -200,7 +224,8 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
                 まだ留守番防衛の記録はありません。力士を登録して挑戦状URLをシェアすると、他の親方が挑んできた結果がここに届きます！
               </span>
               <Link href="/draw?mode=streak" prefetch={false} className={styles.actionBtn}>
-                力士を描いて土俵入り
+                <PencilIcon size={14} />
+                <span>力士を描いて土俵入り</span>
               </Link>
             </div>
           ) : (
@@ -217,7 +242,7 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
                   </div>
                   <div className={styles.meta}>
                     決まり手「{log.kimarite}」 · 挑戦者: {log.challengerAuthor}
-                    {log.isKinboshi ? " · ★金星献上" : ""}
+                    {log.isKinboshi ? " · 金星献上" : ""}
                   </div>
                 </div>
                 <Link
@@ -225,7 +250,8 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
                   prefetch={false}
                   className={styles.actionBtn}
                 >
-                  ▶ リプレイ
+                  <PlayIcon size={12} />
+                  <span>リプレイ</span>
                 </Link>
               </article>
             ))
@@ -237,7 +263,8 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
             <div className={styles.emptyBox}>
               <span>まだ自分の力士が登録されていません。最初の一体を描いてみよう！</span>
               <Link href="/draw?mode=streak" prefetch={false} className={styles.actionBtn}>
-                力士を描く
+                <PencilIcon size={14} />
+                <span>力士を描く</span>
               </Link>
             </div>
           ) : (
@@ -268,7 +295,8 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
                     aria-label={`${r.name}をベースに描き直す`}
                     data-testid="beya-redraw-btn"
                   >
-                    改良して出陣
+                    <PencilIcon size={13} />
+                    <span>改良して出陣</span>
                   </Link>
                   <button
                     type="button"
@@ -277,7 +305,8 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
                     aria-label={`${r.name}の挑戦状QRを表示`}
                     data-testid="beya-qr-btn"
                   >
-                    挑戦QR
+                    <QrIcon size={13} />
+                    <span>挑戦QR</span>
                   </button>
                   <button
                     type="button"
@@ -285,7 +314,8 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
                     onClick={() => handleCopyChallenge(r.id, r.name)}
                     aria-label={`${r.name}の挑戦状URLをコピー`}
                   >
-                    URLコピー
+                    <LinkIcon size={13} />
+                    <span>URLコピー</span>
                   </button>
                 </div>
               </article>
@@ -297,10 +327,10 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
           initialData.earnedKinboshi.length === 0 ? (
             <div className={styles.emptyBox}>
               <span>
-                まだ金星を獲得していません。無敗の横綱を最初に倒すとここに永久記録されます！
+                まだ金星を獲得していません。無敗の横綱を全国先着1名で倒すとここに永久記録されます！
               </span>
-              <Link href="/banzuke" prefetch={false} className={styles.actionBtn}>
-                横綱を見る
+              <Link href="/yokozuna" prefetch={false} className={styles.actionBtn}>
+                <span>横綱を見る</span>
               </Link>
             </div>
           ) : (
@@ -308,7 +338,10 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
               <article key={k.matchId} className={styles.rowCard}>
                 <div className={styles.info}>
                   <div className={styles.titleLine}>
-                    <span className={styles.winPill}>★金星</span>
+                    <span className={styles.winPill}>
+                      <StarIcon size={12} />
+                      <span>金星</span>
+                    </span>
                     <span className={styles.name}>
                       {k.challengerName} → {k.defenderName} 撃破
                     </span>
@@ -320,7 +353,8 @@ export function MyBeyaPanel({ initialData, siteOrigin, lookupFailed = false }: M
                   prefetch={false}
                   className={styles.actionBtn}
                 >
-                  ▶ リプレイ
+                  <PlayIcon size={12} />
+                  <span>リプレイ</span>
                 </Link>
               </article>
             ))
