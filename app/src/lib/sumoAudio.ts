@@ -240,289 +240,293 @@ export function playSumoSfx(kind: SumoSfxKind): void {
     return;
   }
 
-  switch (kind) {
-    case "tick":
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 540,
-        endFreq: 410,
-        startOffset: 0,
-        duration: 0.045,
-        gainPeak: 0.055,
-      });
-      break;
-    case "classUp":
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 440,
-        endFreq: 660,
-        startOffset: 0,
-        duration: 0.12,
-        gainPeak: 0.12,
-      });
-      break;
-    case "hyoshigi":
-      // Classic wooden sumo clapper pair ("kan-kan!") with crisp transient snap
-      scheduleTone(ctx, {
-        type: "square",
-        startFreq: 1480,
-        endFreq: 1020,
-        startOffset: 0,
-        duration: 0.06,
-        gainPeak: 0.12,
-      });
-      scheduleNoiseBurst(ctx, {
-        filterType: "bandpass",
-        freqStart: 2200,
-        q: 3.5,
-        startOffset: 0,
-        duration: 0.04,
-        gainPeak: 0.09,
-      });
-      scheduleTone(ctx, {
-        type: "square",
-        startFreq: 1560,
-        endFreq: 1060,
-        startOffset: 0.14,
-        duration: 0.07,
-        gainPeak: 0.13,
-      });
-      scheduleNoiseBurst(ctx, {
-        filterType: "bandpass",
-        freqStart: 2400,
-        q: 3.5,
-        startOffset: 0.14,
-        duration: 0.045,
-        gainPeak: 0.09,
-      });
-      break;
-    case "taiko":
-      // Deep resonant O-daiko boom + taut skin slap
-      scheduleTone(ctx, {
-        type: "sine",
-        startFreq: 162,
-        endFreq: 48,
-        startOffset: 0,
-        duration: 0.32,
-        gainPeak: 0.28,
-      });
-      scheduleNoiseBurst(ctx, {
-        filterType: "lowpass",
-        freqStart: 620,
-        freqEnd: 160,
-        startOffset: 0,
-        duration: 0.09,
-        gainPeak: 0.14,
-      });
-      break;
-    case "tonton":
-      // Paper-sumo cardboard box tap ("tonton!")
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 235,
-        endFreq: 112,
-        startOffset: 0,
-        duration: 0.075,
-        gainPeak: 0.16,
-      });
-      scheduleNoiseBurst(ctx, {
-        filterType: "bandpass",
-        freqStart: 950,
-        q: 1.8,
-        startOffset: 0,
-        duration: 0.045,
-        gainPeak: 0.1,
-      });
-      break;
-    case "clash":
-      // Crisp sumo palm slap ("bachin!") + body thud
-      scheduleNoiseBurst(ctx, {
-        filterType: "bandpass",
-        freqStart: 1650,
-        freqEnd: 620,
-        q: 1.4,
-        startOffset: 0,
-        duration: 0.085,
-        gainPeak: 0.18,
-      });
-      scheduleTone(ctx, {
-        type: "sine",
-        startFreq: 185,
-        endFreq: 62,
-        startOffset: 0,
-        duration: 0.11,
-        gainPeak: 0.19,
-      });
-      break;
-    case "heavyClash":
-      // Heavy collision ("dosu!") with deep sub punch + sharp slap crack
-      scheduleNoiseBurst(ctx, {
-        filterType: "bandpass",
-        freqStart: 2100,
-        freqEnd: 460,
-        q: 1.1,
-        startOffset: 0,
-        duration: 0.12,
-        gainPeak: 0.24,
-      });
-      scheduleTone(ctx, {
-        type: "sine",
-        startFreq: 150,
-        endFreq: 42,
-        startOffset: 0,
-        duration: 0.2,
-        gainPeak: 0.28,
-      });
-      scheduleTone(ctx, {
-        type: "sawtooth",
-        startFreq: 220,
-        endFreq: 75,
-        startOffset: 0.01,
-        duration: 0.09,
-        gainPeak: 0.11,
-      });
-      break;
-    case "rubberBoing":
-      // Elastic red-rubber rebound ("biyo-n!")
-      scheduleTone(ctx, {
-        type: "sine",
-        startFreq: 210,
-        endFreq: 520,
-        startOffset: 0,
-        duration: 0.11,
-        gainPeak: 0.16,
-      });
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 520,
-        endFreq: 290,
-        startOffset: 0.09,
-        duration: 0.13,
-        gainPeak: 0.13,
-      });
-      break;
-    case "iceSlide":
-      // Crisp blue-ice glide ("tsuru!")
-      scheduleNoiseBurst(ctx, {
-        filterType: "highpass",
-        freqStart: 3200,
-        freqEnd: 5400,
-        startOffset: 0,
-        duration: 0.11,
-        gainPeak: 0.09,
-      });
-      scheduleTone(ctx, {
-        type: "sine",
-        startFreq: 1320,
-        endFreq: 1860,
-        startOffset: 0,
-        duration: 0.09,
-        gainPeak: 0.075,
-      });
-      break;
-    case "crowdRoar":
-      // Warm stadium cheer swell on big throws & finishes
-      scheduleNoiseBurst(ctx, {
-        filterType: "bandpass",
-        freqStart: 620,
-        freqEnd: 920,
-        q: 0.9,
-        startOffset: 0,
-        duration: 0.38,
-        gainPeak: 0.14,
-        attackSec: 0.09,
-      });
-      break;
-    case "edgeWarn":
-      // Taut rim warning beat at tawara brink
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 680,
-        endFreq: 520,
-        startOffset: 0,
-        duration: 0.06,
-        gainPeak: 0.09,
-      });
-      break;
-    case "win":
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 523,
-        endFreq: 523,
-        startOffset: 0,
-        duration: 0.12,
-        gainPeak: 0.16,
-      });
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 659,
-        endFreq: 659,
-        startOffset: 0.11,
-        duration: 0.12,
-        gainPeak: 0.16,
-      });
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 784,
-        endFreq: 784,
-        startOffset: 0.22,
-        duration: 0.28,
-        gainPeak: 0.2,
-      });
-      break;
-    case "kinboshi":
-      scheduleTone(ctx, {
-        type: "sine",
-        startFreq: 150,
-        endFreq: 52,
-        startOffset: 0,
-        duration: 0.28,
-        gainPeak: 0.26,
-      });
-      scheduleNoiseBurst(ctx, {
-        filterType: "bandpass",
-        freqStart: 700,
-        freqEnd: 1100,
-        q: 0.8,
-        startOffset: 0.04,
-        duration: 0.4,
-        gainPeak: 0.16,
-        attackSec: 0.1,
-      });
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 587,
-        endFreq: 587,
-        startOffset: 0.08,
-        duration: 0.12,
-        gainPeak: 0.16,
-      });
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 740,
-        endFreq: 740,
-        startOffset: 0.2,
-        duration: 0.14,
-        gainPeak: 0.18,
-      });
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 880,
-        endFreq: 1174,
-        startOffset: 0.34,
-        duration: 0.38,
-        gainPeak: 0.22,
-      });
-      break;
-    case "lose":
-      scheduleTone(ctx, {
-        type: "triangle",
-        startFreq: 330,
-        endFreq: 196,
-        startOffset: 0,
-        duration: 0.28,
-        gainPeak: 0.14,
-      });
-      break;
+  try {
+    switch (kind) {
+      case "tick":
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 540,
+          endFreq: 410,
+          startOffset: 0,
+          duration: 0.045,
+          gainPeak: 0.055,
+        });
+        break;
+      case "classUp":
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 440,
+          endFreq: 660,
+          startOffset: 0,
+          duration: 0.12,
+          gainPeak: 0.12,
+        });
+        break;
+      case "hyoshigi":
+        // Classic wooden sumo clapper pair ("kan-kan!") with crisp transient snap
+        scheduleTone(ctx, {
+          type: "square",
+          startFreq: 1480,
+          endFreq: 1020,
+          startOffset: 0,
+          duration: 0.06,
+          gainPeak: 0.12,
+        });
+        scheduleNoiseBurst(ctx, {
+          filterType: "bandpass",
+          freqStart: 2200,
+          q: 3.5,
+          startOffset: 0,
+          duration: 0.04,
+          gainPeak: 0.09,
+        });
+        scheduleTone(ctx, {
+          type: "square",
+          startFreq: 1560,
+          endFreq: 1060,
+          startOffset: 0.14,
+          duration: 0.07,
+          gainPeak: 0.13,
+        });
+        scheduleNoiseBurst(ctx, {
+          filterType: "bandpass",
+          freqStart: 2400,
+          q: 3.5,
+          startOffset: 0.14,
+          duration: 0.045,
+          gainPeak: 0.09,
+        });
+        break;
+      case "taiko":
+        // Deep resonant O-daiko boom + taut skin slap
+        scheduleTone(ctx, {
+          type: "sine",
+          startFreq: 162,
+          endFreq: 48,
+          startOffset: 0,
+          duration: 0.32,
+          gainPeak: 0.28,
+        });
+        scheduleNoiseBurst(ctx, {
+          filterType: "lowpass",
+          freqStart: 620,
+          freqEnd: 160,
+          startOffset: 0,
+          duration: 0.09,
+          gainPeak: 0.14,
+        });
+        break;
+      case "tonton":
+        // Paper-sumo cardboard box tap ("tonton!")
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 235,
+          endFreq: 112,
+          startOffset: 0,
+          duration: 0.075,
+          gainPeak: 0.16,
+        });
+        scheduleNoiseBurst(ctx, {
+          filterType: "bandpass",
+          freqStart: 950,
+          q: 1.8,
+          startOffset: 0,
+          duration: 0.045,
+          gainPeak: 0.1,
+        });
+        break;
+      case "clash":
+        // Crisp sumo palm slap ("bachin!") + body thud
+        scheduleNoiseBurst(ctx, {
+          filterType: "bandpass",
+          freqStart: 1650,
+          freqEnd: 620,
+          q: 1.4,
+          startOffset: 0,
+          duration: 0.085,
+          gainPeak: 0.18,
+        });
+        scheduleTone(ctx, {
+          type: "sine",
+          startFreq: 185,
+          endFreq: 62,
+          startOffset: 0,
+          duration: 0.11,
+          gainPeak: 0.19,
+        });
+        break;
+      case "heavyClash":
+        // Heavy collision ("dosu!") with deep sub punch + sharp slap crack
+        scheduleNoiseBurst(ctx, {
+          filterType: "bandpass",
+          freqStart: 2100,
+          freqEnd: 460,
+          q: 1.1,
+          startOffset: 0,
+          duration: 0.12,
+          gainPeak: 0.24,
+        });
+        scheduleTone(ctx, {
+          type: "sine",
+          startFreq: 150,
+          endFreq: 42,
+          startOffset: 0,
+          duration: 0.2,
+          gainPeak: 0.28,
+        });
+        scheduleTone(ctx, {
+          type: "sawtooth",
+          startFreq: 220,
+          endFreq: 75,
+          startOffset: 0.01,
+          duration: 0.09,
+          gainPeak: 0.11,
+        });
+        break;
+      case "rubberBoing":
+        // Elastic red-rubber rebound ("biyo-n!")
+        scheduleTone(ctx, {
+          type: "sine",
+          startFreq: 210,
+          endFreq: 520,
+          startOffset: 0,
+          duration: 0.11,
+          gainPeak: 0.16,
+        });
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 520,
+          endFreq: 290,
+          startOffset: 0.09,
+          duration: 0.13,
+          gainPeak: 0.13,
+        });
+        break;
+      case "iceSlide":
+        // Crisp blue-ice glide ("tsuru!")
+        scheduleNoiseBurst(ctx, {
+          filterType: "highpass",
+          freqStart: 3200,
+          freqEnd: 5400,
+          startOffset: 0,
+          duration: 0.11,
+          gainPeak: 0.09,
+        });
+        scheduleTone(ctx, {
+          type: "sine",
+          startFreq: 1320,
+          endFreq: 1860,
+          startOffset: 0,
+          duration: 0.09,
+          gainPeak: 0.075,
+        });
+        break;
+      case "crowdRoar":
+        // Warm stadium cheer swell on big throws & finishes
+        scheduleNoiseBurst(ctx, {
+          filterType: "bandpass",
+          freqStart: 620,
+          freqEnd: 920,
+          q: 0.9,
+          startOffset: 0,
+          duration: 0.38,
+          gainPeak: 0.14,
+          attackSec: 0.09,
+        });
+        break;
+      case "edgeWarn":
+        // Taut rim warning beat at tawara brink
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 680,
+          endFreq: 520,
+          startOffset: 0,
+          duration: 0.06,
+          gainPeak: 0.09,
+        });
+        break;
+      case "win":
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 523,
+          endFreq: 523,
+          startOffset: 0,
+          duration: 0.12,
+          gainPeak: 0.16,
+        });
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 659,
+          endFreq: 659,
+          startOffset: 0.11,
+          duration: 0.12,
+          gainPeak: 0.16,
+        });
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 784,
+          endFreq: 784,
+          startOffset: 0.22,
+          duration: 0.28,
+          gainPeak: 0.2,
+        });
+        break;
+      case "kinboshi":
+        scheduleTone(ctx, {
+          type: "sine",
+          startFreq: 150,
+          endFreq: 52,
+          startOffset: 0,
+          duration: 0.28,
+          gainPeak: 0.26,
+        });
+        scheduleNoiseBurst(ctx, {
+          filterType: "bandpass",
+          freqStart: 700,
+          freqEnd: 1100,
+          q: 0.8,
+          startOffset: 0.04,
+          duration: 0.4,
+          gainPeak: 0.16,
+          attackSec: 0.1,
+        });
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 587,
+          endFreq: 587,
+          startOffset: 0.08,
+          duration: 0.12,
+          gainPeak: 0.16,
+        });
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 740,
+          endFreq: 740,
+          startOffset: 0.2,
+          duration: 0.14,
+          gainPeak: 0.18,
+        });
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 880,
+          endFreq: 1174,
+          startOffset: 0.34,
+          duration: 0.38,
+          gainPeak: 0.22,
+        });
+        break;
+      case "lose":
+        scheduleTone(ctx, {
+          type: "triangle",
+          startFreq: 330,
+          endFreq: 196,
+          startOffset: 0,
+          duration: 0.28,
+          gainPeak: 0.14,
+        });
+        break;
+    }
+  } catch {
+    // Non-blocking: ignore Web Audio scheduling errors in restricted or partial browser environments
   }
 }

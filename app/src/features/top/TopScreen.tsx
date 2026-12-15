@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EzumoHeaderLogo } from "@/components/EzumoBrandMark";
 import { CrownIcon, PencilIcon, ShieldIcon } from "@/components/EzumoIcons";
 import { RikishiPreview } from "@/components/RikishiPreview";
@@ -62,22 +62,43 @@ export function TopScreen({ summary }: TopScreenProps) {
   const [tontonCount, setTontonCount] = useState(0);
   const [bouncing, setBouncing] = useState(false);
   const bounceTimerRef = useRef<number | null>(null);
+  const splashRafRef = useRef<number | null>(null);
+  const splashFadeTimerRef = useRef<number | null>(null);
+  const splashDoneTimerRef = useRef<number | null>(null);
+
+  const clearSplashTimers = useCallback(() => {
+    if (splashRafRef.current !== null) {
+      window.cancelAnimationFrame(splashRafRef.current);
+      splashRafRef.current = null;
+    }
+    if (splashFadeTimerRef.current !== null) {
+      window.clearTimeout(splashFadeTimerRef.current);
+      splashFadeTimerRef.current = null;
+    }
+    if (splashDoneTimerRef.current !== null) {
+      window.clearTimeout(splashDoneTimerRef.current);
+      splashDoneTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     try {
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const reduced =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const seen = window.sessionStorage.getItem(INTRO_SEEN_KEY) === "1";
       if (reduced || seen) {
         return;
       }
-      let fadeTimer: number | null = null;
-      let doneTimer: number | null = null;
-      const rafId = window.requestAnimationFrame(() => {
+      splashRafRef.current = window.requestAnimationFrame(() => {
+        splashRafRef.current = null;
         setSplashPhase("show");
-        fadeTimer = window.setTimeout(() => {
+        splashFadeTimerRef.current = window.setTimeout(() => {
+          splashFadeTimerRef.current = null;
           setSplashPhase("fade");
         }, 1150);
-        doneTimer = window.setTimeout(() => {
+        splashDoneTimerRef.current = window.setTimeout(() => {
+          splashDoneTimerRef.current = null;
           setSplashPhase("hidden");
           try {
             window.sessionStorage.setItem(INTRO_SEEN_KEY, "1");
@@ -87,14 +108,12 @@ export function TopScreen({ summary }: TopScreenProps) {
         }, 1520);
       });
       return () => {
-        window.cancelAnimationFrame(rafId);
-        if (fadeTimer !== null) window.clearTimeout(fadeTimer);
-        if (doneTimer !== null) window.clearTimeout(doneTimer);
+        clearSplashTimers();
       };
     } catch {
       return;
     }
-  }, []);
+  }, [clearSplashTimers]);
 
   useEffect(() => {
     return () => {
@@ -104,14 +123,15 @@ export function TopScreen({ summary }: TopScreenProps) {
     };
   }, []);
 
-  const dismissSplash = () => {
+  const dismissSplash = useCallback(() => {
+    clearSplashTimers();
     setSplashPhase("hidden");
     try {
       window.sessionStorage.setItem(INTRO_SEEN_KEY, "1");
     } catch {
       // Ignore storage errors
     }
-  };
+  }, [clearSplashTimers]);
 
   useEffect(() => {
     if (splashPhase === "hidden") {
@@ -119,17 +139,12 @@ export function TopScreen({ summary }: TopScreenProps) {
     }
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setSplashPhase("hidden");
-        try {
-          window.sessionStorage.setItem(INTRO_SEEN_KEY, "1");
-        } catch {
-          // Ignore storage errors
-        }
+        dismissSplash();
       }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [splashPhase]);
+  }, [splashPhase, dismissSplash]);
 
   const handleTontonTap = () => {
     playSumoSfx("tonton");

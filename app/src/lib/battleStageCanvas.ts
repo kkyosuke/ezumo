@@ -1,3 +1,4 @@
+import { DRAW_CANVAS_SIZE } from "./inkPhysics";
 import { drawStrokesOnContext } from "./sumoCanvas";
 import type { BattlePhase, Kimarite, MatchDetailDto, MatchSide, ReplayFrame } from "./types";
 
@@ -61,7 +62,7 @@ export interface BattleOpeningBanner {
   readonly progress: number;
 }
 
-export interface BattleVfxState {
+interface BattleVfxState {
   readonly cameraZoom?: number;
   readonly cameraFocusX?: number;
   readonly cameraFocusY?: number;
@@ -399,7 +400,7 @@ function drawPaperBackedFighter(
       ctx.beginPath();
       for (let i = 0; i < stroke.pts.length; i += 1) {
         const pt = stroke.pts[i]!;
-        const rawX = mirrorX ? 240 - pt[0] : pt[0];
+        const rawX = mirrorX ? DRAW_CANVAS_SIZE - pt[0] : pt[0];
         const x = offset[0] + rawX * STAGE_DRAW_SCALE;
         const y = offset[1] + pt[1] * STAGE_DRAW_SCALE;
         if (i === 0) ctx.moveTo(x, y);
@@ -448,10 +449,19 @@ export function renderBattleStageFrame(
   ctx.translate(padX, padY);
   ctx.scale(uniformScale, uniformScale);
 
-  // Dynamic camera transform (zoom + decaying impact shake)
+  // Dynamic camera transform: pin center when zoom <= 1 or reducedMotion, and clamp zoomed focus
+  // strictly to visible frustum bounds so roof tassels and stage edges never clip or expose blanks.
   const zoom = !reducedMotion && vfx?.cameraZoom ? Math.max(1, Math.min(1.25, vfx.cameraZoom)) : 1;
-  const focusX = vfx?.cameraFocusX ?? stageWidth / 2;
-  const focusY = vfx?.cameraFocusY ?? dohyoY - 35;
+  let camX = stageWidth / 2;
+  let camY = stageHeight / 2;
+  if (!reducedMotion && zoom > 1.001) {
+    const halfVisibleW = stageWidth / (2 * zoom);
+    const halfVisibleH = stageHeight / (2 * zoom);
+    const desiredX = vfx?.cameraFocusX ?? stageWidth / 2;
+    const desiredY = vfx?.cameraFocusY ?? stageHeight / 2;
+    camX = Math.max(halfVisibleW, Math.min(stageWidth - halfVisibleW, desiredX));
+    camY = Math.max(halfVisibleH, Math.min(stageHeight - halfVisibleH, desiredY));
+  }
 
   let shakeX = 0;
   let shakeY = 0;
@@ -469,7 +479,7 @@ export function renderBattleStageFrame(
   ctx.save();
   ctx.translate(stageWidth / 2 + shakeX, stageHeight / 2 + shakeY);
   ctx.scale(zoom, zoom);
-  ctx.translate(-focusX, -focusY);
+  ctx.translate(-camX, -camY);
 
   // Sketchbook graph grid lines
   ctx.strokeStyle = "rgba(164, 184, 198, 0.2)";

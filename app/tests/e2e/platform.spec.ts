@@ -102,9 +102,14 @@ test.describe("platform core on local workerd preview + D1", () => {
     expect(layoutCheck.minTouchPx).toBeGreaterThanOrEqual(44);
     expect(layoutCheck.mainCtaHeight).toBeGreaterThanOrEqual(64);
 
-    // Navigate to /yokozuna and confirm header brand SVG + U1 layout
+    // Ensure skipped opening splash timers were cleared and do not remount dialog after 1150ms
+    await page.waitForTimeout(1250);
+    await expect(page.getByTestId("opening-splash")).toHaveCount(0);
+
+    // Navigate to /yokozuna and confirm exact single-brand title, header brand SVG, and U1 layout
     await page.getByTestId("top-yokozuna-link").click();
     await expect(page).toHaveURL(/\/yokozuna$/);
+    await expect(page).toHaveTitle("横綱に挑む | ezumo");
     const brandLink = page.getByRole("link", { name: "ezumo（イラスト紙相撲）トップへ" });
     await expect(brandLink).toBeVisible();
     await expect(brandLink.locator("svg")).toBeVisible();

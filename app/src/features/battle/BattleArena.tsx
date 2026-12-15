@@ -108,7 +108,7 @@ function openXIntentSafely(url: string): boolean {
 }
 
 function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined") {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return false;
   }
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -197,10 +197,12 @@ export function BattleArena({
   const speedLinesRef = useRef(0);
   const cameraZoomRef = useRef(1);
   const cameraFocusXRef = useRef(match.replay.stageWidth / 2);
-  const cameraFocusYRef = useRef(match.replay.dohyoY - 46);
+  const cameraFocusYRef = useRef(match.replay.stageHeight / 2);
   const tontonOffsetRef = useRef(0);
   const hitStopMsRef = useRef(0);
   const lastClashAudioMsRef = useRef(-1000);
+  const lastVfxBurstWallMsRef = useRef(-1000);
+  const lastBurstSimMsRef = useRef(-1000);
   const lastEdgeWarnMsRef = useRef(-1000);
   const calloutSeqRef = useRef(0);
   const cutinPlayedRef = useRef(false);
@@ -310,7 +312,7 @@ export function BattleArena({
     }
 
     const reducedMotion = prefersReducedMotion();
-    const { stageWidth, dohyoY, dohyoHalfWidth } = match.replay;
+    const { stageWidth, stageHeight, dohyoY, dohyoHalfWidth } = match.replay;
     const dohyoLeft = stageWidth / 2 - dohyoHalfWidth;
     const dohyoRight = stageWidth / 2 + dohyoHalfWidth;
 
@@ -319,6 +321,7 @@ export function BattleArena({
       cy: number,
       impact: number,
       now: number,
+      simMs: number,
       allowAudio: boolean,
     ) => {
       const heavy = impact >= 0.68;
@@ -338,6 +341,16 @@ export function BattleArena({
       if (reducedMotion) {
         return;
       }
+
+      // Deduplicate 30fps replay keyframes so slow-mo (0.32x) & replay (0.62x) never fire hit-stop/VFX repeatedly
+      if (
+        now - lastVfxBurstWallMsRef.current < 160 ||
+        Math.abs(simMs - lastBurstSimMsRef.current) < 48
+      ) {
+        return;
+      }
+      lastVfxBurstWallMsRef.current = now;
+      lastBurstSimMsRef.current = simMs;
 
       shakeEnergyRef.current = Math.min(13, Math.max(shakeEnergyRef.current, impact * 10.5));
       if (heavy) {
@@ -481,9 +494,11 @@ export function BattleArena({
         speedLinesRef.current * Math.exp(-5 * dtSec),
       );
 
-      // Dynamic camera zoom & focus tracking
-      const midX = (interp.eastX + interp.westX) / 2;
-      const midY = Math.min(dohyoY - 34, (interp.eastY + interp.westY) / 2);
+      // Dynamic camera zoom & focus tracking (pinned to stage center under reducedMotion)
+      const midX = reducedMotion ? stageWidth / 2 : (interp.eastX + interp.westX) / 2;
+      const midY = reducedMotion
+        ? stageHeight / 2
+        : Math.min(dohyoY - 34, (interp.eastY + interp.westY) / 2);
       const targetZoom = reducedMotion
         ? 1
         : kimariteStamp
@@ -494,9 +509,15 @@ export function BattleArena({
               ? 1.07
               : 1.0;
       const camLerp = 1 - Math.exp(-6.5 * Math.max(dtSec, 0.016));
-      cameraZoomRef.current += (targetZoom - cameraZoomRef.current) * camLerp;
-      cameraFocusXRef.current += (midX - cameraFocusXRef.current) * camLerp;
-      cameraFocusYRef.current += (midY - cameraFocusYRef.current) * camLerp;
+      cameraZoomRef.current = reducedMotion
+        ? 1
+        : cameraZoomRef.current + (targetZoom - cameraZoomRef.current) * camLerp;
+      cameraFocusXRef.current = reducedMotion
+        ? stageWidth / 2
+        : cameraFocusXRef.current + (midX - cameraFocusXRef.current) * camLerp;
+      cameraFocusYRef.current = reducedMotion
+        ? stageHeight / 2
+        : cameraFocusYRef.current + (midY - cameraFocusYRef.current) * camLerp;
 
       // Advance particles
       const nextParticles: InternalParticle[] = [];
@@ -638,11 +659,16 @@ export function BattleArena({
     if (viewMode === "playing") {
       cutinPlayedRef.current = false;
       lastClashAudioMsRef.current = -1000;
+      lastVfxBurstWallMsRef.current = -1000;
+      lastBurstSimMsRef.current = -1000;
       lastEdgeWarnMsRef.current = -1000;
       hitStopMsRef.current = 0;
       eastTrailsRef.current = [];
       westTrailsRef.current = [];
       playSumoSfx("hyoshigi");
+    } else {
+      lastVfxBurstWallMsRef.current = -1000;
+      lastBurstSimMsRef.current = -1000;
     }
 
     const tick = (now: number) => {
@@ -698,7 +724,7 @@ export function BattleArena({
             if (interp.impact > 0.34) {
               const cx = (interp.eastX + interp.westX) / 2;
               const cy = (interp.eastY + interp.westY) / 2;
-              emitCollisionBurst(cx, cy, interp.impact, now, true);
+              emitCollisionBurst(cx, cy, interp.impact, now, simMs, true);
             }
 
             // Dohyo edge danger chime
@@ -755,7 +781,7 @@ export function BattleArena({
           if (interp.impact > 0.55) {
             const cx = (interp.eastX + interp.westX) / 2;
             const cy = (interp.eastY + interp.westY) / 2;
-            emitCollisionBurst(cx, cy, interp.impact * 0.75, now, false);
+            emitCollisionBurst(cx, cy, interp.impact * 0.75, now, simMs, false);
           }
         } else {
           cutinElapsedMs += rawDtMs;
@@ -765,6 +791,8 @@ export function BattleArena({
             cutinElapsedMs = 0;
             eastTrailsRef.current = [];
             westTrailsRef.current = [];
+            lastVfxBurstWallMsRef.current = -1000;
+            lastBurstSimMsRef.current = -1000;
           }
         }
       }
@@ -840,6 +868,23 @@ export function BattleArena({
   };
 
   const handleReplayFull = () => {
+    particlesRef.current = [];
+    shockwavesRef.current = [];
+    calloutsRef.current = [];
+    eastTrailsRef.current = [];
+    westTrailsRef.current = [];
+    shakeEnergyRef.current = 0;
+    flashAlphaRef.current = 0;
+    speedLinesRef.current = 0;
+    tontonOffsetRef.current = 0;
+    hitStopMsRef.current = 0;
+    cameraZoomRef.current = 1;
+    cameraFocusXRef.current = match.replay.stageWidth / 2;
+    cameraFocusYRef.current = match.replay.stageHeight / 2;
+    clockBucketRef.current = -1;
+    phaseRef.current = 1;
+    setClockSec("0.0");
+    setActivePhase(1);
     setStatusMsg(null);
     setReplayPaused(false);
     setCheerCombo(0);
@@ -1165,7 +1210,37 @@ export function BattleArena({
             </button>
           </div>
 
-          {canContinueStreak ? (
+          {isSimultaneousRunnerUp && firstDefeatWinner ? (
+            <Link
+              href={`/draw?mode=yokozuna&class=${match.weightClass}`}
+              prefetch={false}
+              className={styles.primaryCta}
+              data-testid="runner-up-challenge-cta"
+            >
+              <span className={styles.primaryCtaRow}>
+                <CrownIcon size={18} />
+                <span>新横綱「{firstDefeatWinner.challengerName}」に挑む！</span>
+              </span>
+              <span className={styles.primaryCtaSub}>
+                今度は全国先着1名で金星＆王座を奪い取ろう！
+              </span>
+            </Link>
+          ) : match.isKinboshi ? (
+            <Link
+              href={`/banzuke?class=${match.weightClass}`}
+              prefetch={false}
+              className={styles.primaryCta}
+              data-testid="kinboshi-banzuke-cta"
+            >
+              <span className={styles.primaryCtaRow}>
+                <CrownIcon size={18} />
+                <span>新横綱の番付＆金星殿堂を見る</span>
+              </span>
+              <span className={styles.primaryCtaSub}>
+                歴史に刻まれたあなたの初撃破を番付で確認しよう
+              </span>
+            </Link>
+          ) : canContinueStreak ? (
             <button
               type="button"
               className={styles.primaryCta}
@@ -1181,36 +1256,6 @@ export function BattleArena({
                 現在 {match.east.currentStreak}連勝中 · このまま防衛記録を伸ばせ！
               </span>
             </button>
-          ) : isSimultaneousRunnerUp && firstDefeatWinner ? (
-            <Link
-              href={`/draw?mode=yokozuna&class=${match.weightClass}`}
-              prefetch={false}
-              className={styles.primaryCta}
-              data-testid="revenge-redraw-cta"
-            >
-              <span className={styles.primaryCtaRow}>
-                <CrownIcon size={18} />
-                <span>新横綱「{firstDefeatWinner.challengerName}」に挑む！</span>
-              </span>
-              <span className={styles.primaryCtaSub}>
-                今度は全国先着1名で金星＆王座を奪い取ろう！
-              </span>
-            </Link>
-          ) : match.isKinboshi ? (
-            <Link
-              href={`/banzuke?class=${match.weightClass}`}
-              prefetch={false}
-              className={styles.primaryCta}
-              data-testid="revenge-redraw-cta"
-            >
-              <span className={styles.primaryCtaRow}>
-                <CrownIcon size={18} />
-                <span>新横綱の番付＆金星殿堂を見る</span>
-              </span>
-              <span className={styles.primaryCtaSub}>
-                歴史に刻まれたあなたの初撃破を番付で確認しよう
-              </span>
-            </Link>
           ) : (
             <Link
               href={retryHref}

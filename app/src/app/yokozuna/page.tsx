@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { SumoShell } from "@/components/SumoShell";
 import { LobbyScreen } from "@/features/lobby/LobbyScreen";
-import { BRAND_NAME } from "@/lib/brand";
 import { isWeightClass } from "@/lib/inkPhysics";
 import type { BanzukeSummaryDto, WeightClass } from "@/lib/types";
 import { createAppDatabase } from "@/server/db";
@@ -11,7 +10,7 @@ import { getBanzukeSummary } from "@/server/sumo/service";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: `横綱に挑む | ${BRAND_NAME}`,
+  title: "横綱に挑む",
   description: "軽量級・中量級・ヘビー級の現横綱を確認し、全国先着1名の金星＆新横綱を狙おう。",
 };
 
