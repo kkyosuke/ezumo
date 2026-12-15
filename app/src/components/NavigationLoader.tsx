@@ -6,7 +6,8 @@ import {
   NAV_END_EVENT,
   NAV_START_EVENT,
   type NavigationStartDetail,
-  resolveRouteLoadingLabel,
+  normalizeRouteKey,
+  resolveInternalNavigationLabel,
 } from "@/lib/navigationEvents";
 import styles from "./NavigationLoader.module.css";
 import { SketchbookLoader } from "./SketchbookLoader";
@@ -27,8 +28,7 @@ const FAILSAFE_TIMEOUT_MS = 12_000;
 export function NavigationLoader() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const searchStr = searchParams.toString();
-  const routeKey = searchStr ? `${pathname}?${searchStr}` : pathname;
+  const routeKey = normalizeRouteKey(pathname, searchParams);
 
   const [pending, setPending] = useState<PendingNav | null>(null);
   const routeKeyRef = useRef(routeKey);
@@ -74,6 +74,8 @@ export function NavigationLoader() {
       setPending(null);
     };
 
+    // Capture-phase click listener runs before Next.js <Link> calls preventDefault() during bubble.
+    // All in-app <Link> elements perform direct navigation without custom preventDefault() handlers.
     const handleClick = (event: MouseEvent) => {
       if (
         event.defaultPrevented ||
@@ -93,29 +95,21 @@ export function NavigationLoader() {
       if (!(anchor instanceof HTMLAnchorElement)) {
         return;
       }
-      if (
-        anchor.hasAttribute("download") ||
-        (anchor.target && anchor.target !== "_self") ||
-        anchor.getAttribute("href")?.startsWith("#")
-      ) {
+
+      const label = resolveInternalNavigationLabel({
+        hrefAttr: anchor.getAttribute("href"),
+        resolvedHref: anchor.href,
+        targetAttr: anchor.target,
+        hasDownload: anchor.hasAttribute("download"),
+        ariaDisabled: anchor.getAttribute("aria-disabled"),
+        currentHref: window.location.href,
+        currentRouteKey: routeKeyRef.current,
+      });
+      if (!label) {
         return;
       }
 
-      let dest: URL;
-      try {
-        dest = new URL(anchor.href, window.location.href);
-      } catch {
-        return;
-      }
-      if (dest.origin !== window.location.origin) {
-        return;
-      }
-      const destKey = dest.search ? `${dest.pathname}${dest.search}` : dest.pathname;
-      if (destKey === routeKeyRef.current) {
-        return;
-      }
-
-      startLoading(resolveRouteLoadingLabel(dest.pathname));
+      startLoading(label);
     };
 
     const handleCustomStart = (event: Event) => {

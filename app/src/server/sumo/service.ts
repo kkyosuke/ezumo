@@ -210,7 +210,7 @@ function fetchYokozunaSpotlightBatch(db: AppDatabase) {
  */
 export async function getYokozunaSpotlight(db: AppDatabase): Promise<BanzukeSummaryDto> {
   let [lightRows, midRows, heavyRows, matchCountRows] = await fetchYokozunaSpotlightBatch(db);
-  if (lightRows.length === 0 && midRows.length === 0 && heavyRows.length === 0) {
+  if (!lightRows[0]?.isYokozuna || !midRows[0]?.isYokozuna || !heavyRows[0]?.isYokozuna) {
     await ensureNpcSeeded(db);
     [lightRows, midRows, heavyRows, matchCountRows] = await fetchYokozunaSpotlightBatch(db);
   }
@@ -238,7 +238,7 @@ export async function getCurrentYokozunaByClass(
   weightClass: WeightClass,
 ): Promise<RikishiPublicDto | null> {
   let rows = await queryClassYokozuna(db, weightClass);
-  if (rows.length === 0) {
+  if (!rows[0]?.isYokozuna) {
     await ensureNpcSeeded(db);
     rows = await queryClassYokozuna(db, weightClass);
   }
@@ -247,7 +247,7 @@ export async function getCurrentYokozunaByClass(
 
 export async function getBanzukeSummary(db: AppDatabase): Promise<BanzukeSummaryDto> {
   let [lightRows, midRows, heavyRows, hallRows, matchCountRows] = await fetchBanzukeBatch(db);
-  if (lightRows.length === 0 && midRows.length === 0 && heavyRows.length === 0) {
+  if (!lightRows[0]?.isYokozuna || !midRows[0]?.isYokozuna || !heavyRows[0]?.isYokozuna) {
     await ensureNpcSeeded(db);
     [lightRows, midRows, heavyRows, hallRows, matchCountRows] = await fetchBanzukeBatch(db);
   }

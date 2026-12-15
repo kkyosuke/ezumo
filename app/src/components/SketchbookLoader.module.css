@@ -97,3 +97,11 @@
     transform: translateY(-5px);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .ringSpin,
+  .pencilAnim,
+  .dot {
+    animation: none;
+  }
+}

@@ -106,21 +106,30 @@ test.describe("platform core on local workerd preview + D1", () => {
     await page.waitForTimeout(1250);
     await expect(page.getByTestId("opening-splash")).toHaveCount(0);
 
-    // Delay /yokozuna RSC navigation briefly to verify instant 0ms Sketchbook loading overlay & auto-clear
+    // Hold /yokozuna RSC navigation behind a deterministic gate to verify 0ms loading UI without timing flake
+    const yokozunaGateControl: { release?: () => void } = {};
+    const yokozunaGate = new Promise<void>((resolve) => {
+      yokozunaGateControl.release = resolve;
+    });
     await page.route("**/yokozuna**", async (route) => {
-      await new Promise((r) => setTimeout(r, 320));
+      await yokozunaGate;
       await route.continue();
     });
 
-    // Navigate to /yokozuna and confirm loading UI appears immediately, clears on commit, and never resurrects on back
-    await page.getByTestId("top-yokozuna-link").click();
-    await expect(page.getByTestId("nav-loading-overlay")).toBeVisible();
-    await expect(page.getByTestId("nav-progress-bar")).toBeVisible();
-    await expect(page.getByTestId("nav-loading-card")).toContainText("現横綱を呼び出し中…");
+    try {
+      // Navigate to /yokozuna and confirm loading UI appears immediately, clears on commit, and never resurrects on back
+      await page.getByTestId("top-yokozuna-link").click();
+      await expect(page.getByTestId("nav-loading-overlay")).toBeVisible();
+      await expect(page.getByTestId("nav-progress-bar")).toBeVisible();
+      await expect(page.getByTestId("nav-loading-card")).toContainText("現横綱を呼び出し中…");
 
-    await expect(page).toHaveURL(/\/yokozuna$/);
-    await expect(page.getByTestId("nav-loading-overlay")).toHaveCount(0);
-    await page.unroute("**/yokozuna**");
+      yokozunaGateControl.release?.();
+      await expect(page).toHaveURL(/\/yokozuna$/);
+      await expect(page.getByTestId("nav-loading-overlay")).toHaveCount(0);
+    } finally {
+      yokozunaGateControl.release?.();
+      await page.unroute("**/yokozuna**");
+    }
     await expect(page).toHaveTitle("横綱に挑む | ezumo");
     const brandLink = page.getByRole("link", { name: "ezumo（イラスト紙相撲）トップへ" });
     await expect(brandLink).toBeVisible();

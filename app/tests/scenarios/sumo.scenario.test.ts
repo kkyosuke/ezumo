@@ -138,6 +138,30 @@ function makeBoxShape(mat: "black" | "red" | "blue"): readonly InkStroke[] {
   ];
 }
 
+async function insertPartialNonYokozunaRow(targetDb: ReturnType<typeof createAppDatabase>) {
+  const now = new Date();
+  await targetDb.insert(rikishi).values({
+    id: "rk_partial_user",
+    userId: "user_partial",
+    name: "部分テスト丸",
+    authorName: "部分親方",
+    weightClass: "mid",
+    inkAmount: 450,
+    strokesJson: JSON.stringify(MID_FORTRESS),
+    massScore: 45,
+    stabilityScore: 70,
+    agilityScore: 60,
+    isNpc: false,
+    isYokozuna: false,
+    wins: 1,
+    losses: 0,
+    currentStreak: 1,
+    bestStreak: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
 describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
   test("battle phase, ring-out boundary, all 8 Kimarite classifications, timeout tie-breaker, mass/agility, and progression rules", () => {
     // Phase boundaries
@@ -457,6 +481,42 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
       expect(await getRikishiById(db, "missing_id")).toBeNull();
     } finally {
       close();
+    }
+
+    // Partial DB states (non-Yokozuna user row without NPC seed) must auto-seed independently in all 3 read paths
+    const partialSingle = createTestSqliteD1();
+    try {
+      const partialDb = createAppDatabase(partialSingle.d1);
+      await insertPartialNonYokozunaRow(partialDb);
+      const midYoko = await getCurrentYokozunaByClass(partialDb, "mid");
+      expect(midYoko?.id).toBe("npc_mid_yokozuna");
+      expect(midYoko?.isYokozuna).toBe(true);
+    } finally {
+      partialSingle.close();
+    }
+
+    const partialSpotlight = createTestSqliteD1();
+    try {
+      const partialDb = createAppDatabase(partialSpotlight.d1);
+      await insertPartialNonYokozunaRow(partialDb);
+      const spotlight = await getYokozunaSpotlight(partialDb);
+      expect(spotlight.byClass.light.yokozuna?.id).toBe("npc_light_yokozuna");
+      expect(spotlight.byClass.mid.yokozuna?.id).toBe("npc_mid_yokozuna");
+      expect(spotlight.byClass.heavy.yokozuna?.id).toBe("npc_heavy_yokozuna");
+    } finally {
+      partialSpotlight.close();
+    }
+
+    const partialBanzuke = createTestSqliteD1();
+    try {
+      const partialDb = createAppDatabase(partialBanzuke.d1);
+      await insertPartialNonYokozunaRow(partialDb);
+      const summary = await getBanzukeSummary(partialDb);
+      expect(summary.byClass.light.rankings.length).toBe(3);
+      expect(summary.byClass.mid.rankings.length).toBe(4);
+      expect(summary.byClass.heavy.rankings.length).toBe(3);
+    } finally {
+      partialBanzuke.close();
     }
   });
 
