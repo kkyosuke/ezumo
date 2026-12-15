@@ -71,12 +71,28 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     await page.setViewportSize({ width: 360, height: 667 });
     await page.goto("/");
 
+    // Opening splash can be skipped cleanly and does not replay on reload
+    const splashSkip = page.getByTestId("skip-splash-btn");
+    if (await splashSkip.isVisible().catch(() => false)) {
+      await splashSkip.click();
+    }
+    await expect(page.getByTestId("opening-splash")).toBeHidden();
+
+    // Interactive paper-sumo diorama on TOP responds to taps
+    await page.getByTestId("top-diorama-btn").click();
+    await expect(page.getByTestId("top-diorama-btn")).toContainText("トントン！ 1打");
+
+    // Enter Yokozuna Lobby from TOP
+    await page.getByTestId("top-yokozuna-link").click();
+    await expect(page).toHaveURL(/\/yokozuna$/);
+
     // Default mid-weight Yokozuna
     await expect(
       page.getByRole("heading", { name: banzuke.byClass.mid.yokozuna.name }),
     ).toBeVisible();
+    await assertU1Viewport(page);
 
-    // Switch weight class tabs
+    // Switch weight class tabs smoothly
     await page.getByRole("tab", { name: "軽量級" }).click();
     await expect(
       page.getByRole("heading", { name: banzuke.byClass.light.yokozuna.name }),
@@ -87,30 +103,26 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
       page.getByRole("heading", { name: banzuke.byClass.heavy.yokozuna.name }),
     ).toBeVisible();
 
-    // Open "?" help modal, verify U1 & individual BGM/SE toggle persistence across reload
+    // Open "?" help modal: rules-only (no redundant sound toggles inside ?) & fits 360x667 U1
     await page.getByRole("button", { name: "遊び方を見る" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "ezumo（イラスト紙相撲）の遊び方" }),
-    ).toBeVisible();
+    const helpDialog = page.getByRole("dialog", { name: "ezumo（イラスト紙相撲）の遊び方" });
+    await expect(helpDialog).toBeVisible();
+    await expect(helpDialog).toContainText("右＝正面");
+    await expect(helpDialog).toContainText("全国先着1名");
+    await expect(page.getByTestId("bgm-toggle-btn")).toHaveCount(0);
+    await expect(page.getByTestId("sfx-toggle-btn")).toHaveCount(0);
     await assertU1Viewport(page);
+    await page.getByRole("button", { name: "閉じる" }).click();
+    await expect(helpDialog).toBeHidden();
 
-    const bgmBtn = page.getByTestId("bgm-toggle-btn");
-    const sfxBtn = page.getByTestId("sfx-toggle-btn");
+    // Header sound toggle persists both BGM and SE flags across reload with zero width shift
     const headerAudioBtn = page.getByTestId("header-audio-btn");
-    await expect(bgmBtn).toHaveText("和風BGM：ON");
-    await expect(sfxBtn).toHaveText("効果音：ON");
-    await expect(headerAudioBtn).toHaveText("音ON");
-
-    // Turning BGM OFF keeps SE ON and header button ON
-    await bgmBtn.click();
-    await expect(bgmBtn).toHaveText("和風BGM：OFF");
-    await expect(sfxBtn).toHaveText("効果音：ON");
-    await expect(headerAudioBtn).toHaveText("音ON");
-
-    // Turning SE OFF switches header button to 音OFF and persists both flags in localStorage
-    await sfxBtn.click();
-    await expect(sfxBtn).toHaveText("効果音：OFF");
-    await expect(headerAudioBtn).toHaveText("音OFF");
+    await expect(headerAudioBtn).toHaveText("ON");
+    const beforeBox = await headerAudioBtn.boundingBox();
+    await headerAudioBtn.click();
+    await expect(headerAudioBtn).toHaveText("OFF");
+    const afterBox = await headerAudioBtn.boundingBox();
+    expect(Math.abs((beforeBox?.width ?? 0) - (afterBox?.width ?? 0))).toBeLessThanOrEqual(0.5);
 
     const storedPrefs = await page.evaluate(() => ({
       bgm: window.localStorage.getItem("paper_sumo_bgm_v1"),
@@ -121,27 +133,21 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     // Reload and verify persisted OFF states, then re-enable both via header button
     await page.reload();
     await page.getByRole("tab", { name: "ヘビー級" }).click();
-    await expect(headerAudioBtn).toHaveText("音OFF");
-    await page.getByRole("button", { name: "遊び方を見る" }).click();
-    await expect(bgmBtn).toHaveText("和風BGM：OFF");
-    await expect(sfxBtn).toHaveText("効果音：OFF");
-    await page.getByRole("button", { name: "閉じる" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "ezumo（イラスト紙相撲）の遊び方" }),
-    ).toBeHidden();
+    await expect(headerAudioBtn).toHaveText("OFF");
 
     await headerAudioBtn.click();
-    await expect(headerAudioBtn).toHaveText("音ON");
+    await expect(headerAudioBtn).toHaveText("ON");
     const restoredPrefs = await page.evaluate(() => ({
       bgm: window.localStorage.getItem("paper_sumo_bgm_v1"),
       sfx: window.localStorage.getItem("paper_sumo_sound_v1"),
     }));
     expect(restoredPrefs).toEqual({ bgm: "1", sfx: "1" });
 
-    // Navigate to S2 Banzuke
-    await page.getByRole("link", { name: "番付表を見る" }).click();
+    // Navigate to S2 Banzuke & Throne Relay
+    await page.getByTestId("yokozuna-banzuke-link").click();
     await expect(page).toHaveURL(/\/banzuke\?class=heavy/);
-    await expect(page.getByRole("heading", { name: "番付表・金星の殿堂" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "番付・王座リレー" })).toBeVisible();
+    await expect(page.getByTestId("kinboshi-relay-card")).toBeVisible();
     await expect(page.getByText(banzuke.byClass.heavy.yokozuna.name).first()).toBeVisible();
     await assertU1Viewport(page);
 
@@ -162,13 +168,15 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     );
   });
 
-  test("draws a multi-material rikishi in S3, runs trial drop, confirms S4, and executes a real D1 match", async ({
+  test("draws a multi-material rikishi in S3, flips horizontally, runs trial drop, confirms S4, and executes a real D1 match", async ({
     page,
     context,
   }) => {
     await page.setViewportSize({ width: 360, height: 667 });
     await page.goto("/draw?mode=streak");
     await expect(page.getByTestId("draw-canvas")).toBeVisible();
+    await expect(page.getByTestId("draw-facing-back")).toBeVisible();
+    await expect(page.getByTestId("draw-facing-front")).toBeVisible();
     await expect(page.getByTestId("draw-complete-btn")).toBeDisabled();
     await assertU1Viewport(page, 64);
 
@@ -184,6 +192,12 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     // Ink meter & class badge should update and enable CTA
     await expect(page.getByTestId("draw-class-label")).not.toHaveText("もっと描こう");
     await expect(page.getByTestId("draw-complete-btn")).toBeEnabled();
+
+    // 1-tap horizontal flip preserves ink amount and announces orientation
+    const pctBeforeFlip = await page.getByTestId("draw-ink-pct").textContent();
+    await page.getByTestId("draw-flip-btn").click();
+    await expect(page.getByTestId("trial-verdict")).toContainText("左右を反転");
+    await expect(page.getByTestId("draw-ink-pct")).toHaveText(pctBeforeFlip ?? "");
 
     // Accidental single tap on canvas must be pruned and NOT break server validation
     const canvasBox = await page.getByTestId("draw-canvas").boundingBox();

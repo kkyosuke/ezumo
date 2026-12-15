@@ -18,6 +18,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 1.0,
     },
     {
+      url: buildPublicUrl("/yokozuna", origin),
+      changeFrequency: "hourly",
+      priority: 0.95,
+    },
+    {
       url: buildPublicUrl("/banzuke", origin),
       changeFrequency: "hourly",
       priority: 0.9,

@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { SumoShell } from "@/components/SumoShell";
-import { LobbyScreen } from "@/features/lobby/LobbyScreen";
+import { TopScreen } from "@/features/top/TopScreen";
 import {
   BRAND_DESCRIPTION,
   BRAND_MANIFEST_NAME,
   BRAND_NAME,
   BRAND_TITLE_DEFAULT,
 } from "@/lib/brand";
-import { isWeightClass } from "@/lib/inkPhysics";
 import { OG_HEIGHT, OG_WIDTH } from "@/lib/ogRaster";
 import { buildHomeOgImageUrl, buildPublicUrl, DEFAULT_LOCAL_SITE_ORIGIN } from "@/lib/siteUrl";
-import type { BanzukeSummaryDto, WeightClass } from "@/lib/types";
+import type { BanzukeSummaryDto } from "@/lib/types";
 import { createAppDatabase } from "@/server/db";
 import { getServerRuntimeEnv } from "@/server/env";
 import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
@@ -61,19 +60,16 @@ const EMPTY_SUMMARY: BanzukeSummaryDto = {
   totalMatches: 0,
 };
 
-export default async function HomePage({
-  searchParams,
-}: {
-  readonly searchParams: Promise<{ readonly class?: string }>;
-}) {
-  const params = await searchParams;
-  const initialClass: WeightClass = isWeightClass(params.class) ? params.class : "mid";
+export default async function HomePage() {
   const env = await getServerRuntimeEnv();
   const summary = env.db ? await getBanzukeSummary(createAppDatabase(env.db)) : EMPTY_SUMMARY;
 
   return (
-    <SumoShell>
-      <LobbyScreen summary={summary} initialClass={initialClass} />
+    <SumoShell
+      variant="top"
+      topBadgeText={`累計 ${summary.totalMatches.toLocaleString("ja-JP")} 取組`}
+    >
+      <TopScreen summary={summary} />
     </SumoShell>
   );
 }

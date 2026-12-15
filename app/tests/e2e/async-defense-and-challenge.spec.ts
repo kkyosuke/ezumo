@@ -144,8 +144,13 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
       await expect(pageB.getByTestId("battle-west-name")).toHaveText("防衛テスト丸");
       const defenseMatchPath = new URL(pageB.url()).pathname;
 
-      // 3. Player A returns to "/" -> unread defense badge shows "1"!
+      // 3. Player A returns to "/" -> dismiss opening splash if active, unread defense badge shows "1" on bottom My Beya CTA!
       await pageA.goto("/");
+      const splashSkipA = pageA.getByTestId("skip-splash-btn");
+      if (await splashSkipA.isVisible().catch(() => false)) {
+        await splashSkipA.click();
+      }
+      await expect(pageA.getByTestId("opening-splash")).toBeHidden();
       await expect(pageA.getByTestId("unread-defense-badge")).toHaveText("1", { timeout: 8000 });
 
       // Player A opens S7 /my-beya -> wait for POST /api/me/beya mark-read 200, verify log & replay link
@@ -232,6 +237,7 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
         headers: { "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
       })
     ).text();
+    expect(sitemapHttps).toContain("<loc>https://127.0.0.1:8788/yokozuna</loc>");
     expect(sitemapHttps).toContain("<loc>https://127.0.0.1:8788/banzuke</loc>");
     expect(sitemapHttps).toContain("<loc>https://127.0.0.1:8788/draw</loc>");
     expect(sitemapHttps).not.toContain("evil.example");

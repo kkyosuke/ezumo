@@ -15,11 +15,29 @@ test.describe("platform core on local workerd preview + D1", () => {
     expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
 
     await expect(page).toHaveTitle(/ezumo/);
-    const brandLink = page.getByRole("link", { name: "ezumo（イラスト紙相撲）トップへ" });
-    await expect(brandLink).toBeVisible();
-    await expect(brandLink.locator("svg")).toBeVisible();
+
+    // Dismiss Concept 01 opening splash cleanly if active on first visit, and verify reload skips it
+    const splashSkip = page.getByTestId("skip-splash-btn");
+    if (await splashSkip.isVisible().catch(() => false)) {
+      await splashSkip.click();
+    }
+    await expect(page.getByTestId("opening-splash")).toBeHidden();
+
+    // TOP header has NO duplicate 部屋 button; sound toggle stays fixed width on ON <-> OFF
+    await expect(page.locator("header").getByRole("link", { name: /マイ部屋/ })).toHaveCount(0);
+    const audioBtn = page.getByTestId("header-audio-btn");
+    const audioBoxOn = await audioBtn.boundingBox();
+    await audioBtn.click();
+    await expect(audioBtn).toHaveText("OFF");
+    const audioBoxOff = await audioBtn.boundingBox();
+    expect(Math.abs((audioBoxOn?.width ?? 0) - (audioBoxOff?.width ?? 0))).toBeLessThanOrEqual(0.5);
+    await audioBtn.click();
+    await expect(audioBtn).toHaveText("ON");
+
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: /力士を描いて勝ち抜き場所へ/ })).toBeVisible();
+    await expect(page.getByTestId("top-primary-cta")).toContainText("描いて土俵入り！");
+    await expect(page.getByTestId("top-yokozuna-link")).toContainText("横綱・番付を見る");
+    await expect(page.getByTestId("top-beya-link")).toContainText("マイ部屋・防衛");
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
       "content",
       "http://127.0.0.1:8788/og-home.png",
@@ -58,6 +76,8 @@ test.describe("platform core on local workerd preview + D1", () => {
       let minFontPx = Infinity;
       for (const el of textElements) {
         if (!el.textContent?.trim()) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
         const size = Number.parseFloat(getComputedStyle(el).fontSize);
         if (Number.isFinite(size) && size < minFontPx) {
           minFontPx = size;
@@ -71,9 +91,7 @@ test.describe("platform core on local workerd preview + D1", () => {
           minTouchPx = Math.min(minTouchPx, rect.width, rect.height);
         }
       }
-      const ctaEl = Array.from(document.querySelectorAll("a")).find((a) =>
-        a.textContent?.includes("力士を描いて勝ち抜き場所へ"),
-      );
+      const ctaEl = document.querySelector('[data-testid="top-primary-cta"]');
       const mainCtaHeight = ctaEl ? ctaEl.getBoundingClientRect().height : 0;
       return { noHorizontalOverflow, noVerticalOverflow, minFontPx, minTouchPx, mainCtaHeight };
     });
@@ -83,6 +101,20 @@ test.describe("platform core on local workerd preview + D1", () => {
     expect(layoutCheck.minFontPx).toBeGreaterThanOrEqual(12);
     expect(layoutCheck.minTouchPx).toBeGreaterThanOrEqual(44);
     expect(layoutCheck.mainCtaHeight).toBeGreaterThanOrEqual(64);
+
+    // Ensure skipped opening splash timers were cleared and do not remount dialog after 1150ms
+    await page.waitForTimeout(1250);
+    await expect(page.getByTestId("opening-splash")).toHaveCount(0);
+
+    // Navigate to /yokozuna and confirm exact single-brand title, header brand SVG, and U1 layout
+    await page.getByTestId("top-yokozuna-link").click();
+    await expect(page).toHaveURL(/\/yokozuna$/);
+    await expect(page).toHaveTitle("横綱に挑む | ezumo");
+    const brandLink = page.getByRole("link", { name: "ezumo（イラスト紙相撲）トップへ" });
+    await expect(brandLink).toBeVisible();
+    await expect(brandLink.locator("svg")).toBeVisible();
+    const yokoCtaBox = await page.getByTestId("yokozuna-challenge-cta").boundingBox();
+    expect(yokoCtaBox?.height ?? 0).toBeGreaterThanOrEqual(64);
   });
 
   test("verifies /api/health, Better Auth route allowlist, Vary: Cookie, and zero guest cookies", async ({

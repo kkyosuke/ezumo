@@ -21,7 +21,9 @@
 .hud {
   padding: 8px 10px;
   background-color: var(--sumo-paper);
-  border: var(--sumo-soft-border);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-card);
+  box-shadow: var(--sumo-shadow-sm);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -39,7 +41,7 @@
 .sideWest {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -49,7 +51,8 @@
 
 .sideTagEast,
 .sideTagWest {
-  padding: 1px 5px;
+  padding: 1px 6px;
+  border-radius: var(--sumo-radius-pill);
   font-size: 0.75rem;
   font-weight: 900;
   color: var(--sumo-white);
@@ -73,9 +76,10 @@
 }
 
 .clockPill {
-  padding: 2px 8px;
+  padding: 2px 9px;
   background-color: var(--sumo-ink);
   color: var(--sumo-white);
+  border-radius: var(--sumo-radius-pill);
   font-size: 0.75rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -95,7 +99,8 @@
   font-weight: 800;
   background-color: var(--sumo-bg);
   color: var(--sumo-ink-muted);
-  border: 1px solid var(--sumo-border-soft);
+  border: 1.5px solid #e0d3bc;
+  border-radius: var(--sumo-radius-pill);
 }
 
 .phaseChipActive {
@@ -112,13 +117,14 @@
 
 .stageWrap {
   flex: 1;
-  min-height: 150px;
+  min-height: 144px;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   background-color: var(--sumo-paper);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-card);
   box-shadow: var(--sumo-shadow-sm);
   overflow: hidden;
 }
@@ -134,16 +140,22 @@
   top: 6px;
   right: 6px;
   display: flex;
-  gap: 4px;
+  gap: 5px;
 }
 
 .stageBtn {
   min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
-  padding: 0 10px;
-  background-color: rgba(255, 253, 247, 0.94);
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background-color: rgba(255, 253, 248, 0.94);
   color: var(--sumo-ink);
-  border: var(--sumo-soft-border);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-pill);
+  box-shadow: var(--sumo-shadow-sm);
   font-size: 0.75rem;
   font-weight: 800;
   cursor: pointer;
@@ -157,6 +169,7 @@
   padding: 6px 10px;
   background-color: var(--sumo-ink);
   color: var(--sumo-white);
+  border-radius: var(--sumo-radius-btn);
   font-size: 0.8125rem;
   font-weight: 800;
   text-align: center;
@@ -165,7 +178,7 @@
 
 .liveControls {
   display: grid;
-  grid-template-columns: 1.3fr 1fr;
+  grid-template-columns: 1.4fr 1fr;
   gap: 8px;
   flex-shrink: 0;
 }
@@ -173,13 +186,26 @@
 .cheerBtn {
   min-height: 54px;
   padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   background-color: var(--sumo-gold-soft);
   color: var(--sumo-ink);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
   box-shadow: var(--sumo-shadow-sm);
   font-size: 0.9375rem;
   font-weight: 900;
   cursor: pointer;
+  transition:
+    transform 0.1s ease,
+    box-shadow 0.1s ease;
+}
+
+.cheerBtn:active {
+  transform: translateY(1.5px);
+  box-shadow: none;
 }
 
 .skipBtn {
@@ -187,34 +213,59 @@
   padding: 8px 10px;
   background-color: var(--sumo-paper);
   color: var(--sumo-ink);
-  border: var(--sumo-soft-border);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
+  box-shadow: var(--sumo-shadow-sm);
   font-size: 0.875rem;
   font-weight: 800;
   cursor: pointer;
 }
 
 .resultBanner {
-  padding: 8px 10px;
+  padding: 8px 12px;
   background-color: var(--sumo-paper);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-card);
+  box-shadow: var(--sumo-shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 3px;
   text-align: center;
   flex-shrink: 0;
 }
 
 .resultBannerKinboshi {
   background-color: var(--sumo-gold-soft);
-  border-color: var(--sumo-vermilion);
+}
+
+.resultBannerRunnerUp {
+  background-color: var(--sumo-blue-soft);
+}
+
+.outcomeBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border-radius: var(--sumo-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 900;
+}
+
+.outcomeBadgeRunnerUp {
+  background-color: var(--sumo-blue);
 }
 
 .outcomeTitle {
   margin: 0;
   font-family: var(--sumo-font-display);
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   font-weight: 900;
   color: var(--sumo-vermilion);
+  line-height: 1.25;
 }
 
 .outcomeTitleLose {
@@ -223,24 +274,38 @@
 
 .kimariteLine {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 800;
   color: var(--sumo-ink);
+}
+
+.runnerUpNote {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--sumo-blue-dk);
+  line-height: 1.35;
 }
 
 .shareRow {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .shareBtn {
   min-height: var(--sumo-touch-min);
-  padding: 4px;
+  padding: 4px 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   background-color: var(--sumo-paper);
   color: var(--sumo-ink);
-  border: var(--sumo-soft-border);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
+  box-shadow: var(--sumo-shadow-sm);
   font-size: 0.75rem;
   font-weight: 800;
   cursor: pointer;
@@ -250,7 +315,6 @@
 .shareBtnX {
   background-color: var(--sumo-ink);
   color: var(--sumo-white);
-  border: var(--sumo-frame-border);
 }
 
 .shareBtn:disabled {
@@ -266,15 +330,23 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   background-color: var(--sumo-vermilion);
   color: var(--sumo-white);
   border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
   box-shadow: var(--sumo-shadow);
   font-size: 1rem;
   font-weight: 900;
   cursor: pointer;
   flex-shrink: 0;
   text-align: center;
+}
+
+.primaryCtaRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .primaryCta:disabled {
@@ -285,7 +357,7 @@
 .primaryCtaSub {
   font-size: 0.75rem;
   font-weight: 700;
-  margin-top: 2px;
+  opacity: 0.94;
 }
 
 .subRow {
@@ -301,9 +373,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   background-color: var(--sumo-paper);
   color: var(--sumo-ink);
-  border: var(--sumo-soft-border);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
+  box-shadow: var(--sumo-shadow-sm);
   font-size: 0.875rem;
   font-weight: 800;
   text-align: center;

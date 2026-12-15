@@ -1232,9 +1232,9 @@ export function buildFreePlanRateLimitRule(requestsPer10s: number): CloudflareRa
 /**
  * Builds Zone Free-plan compatible Edge Cache Rules (phase: `http_request_cache_settings`, 2 rules <= 10 cap)
  * strictly scoped to the public `prd` hostname so Access-protected `dev` and sibling subdomains stay unaffected.
- * Static assets and public `/og/*` images follow origin TTLs, while dynamic SSR pages (`/`, `/banzuke`,
- * `/draw`, `/battle/*`, `/my-beya`, `/c/*`) and `/api/*` bypass cache so per-request signed `pageToken` and
- * session-dependent state are never cached at the edge.
+ * Static assets and public `/og/*` images follow origin TTLs, while dynamic SSR pages (`/`, `/yokozuna`,
+ * `/banzuke`, `/draw`, `/battle/*`, `/my-beya`, `/c/*`) and `/api/*` bypass cache so per-request signed
+ * `pageToken` and session-dependent state are never cached at the edge.
  */
 export function buildEdgeCacheRules(hostname: string): CloudflareEdgeCacheRuleSpec[] {
   const normalizedHost = hostname.trim().toLowerCase();
@@ -1263,7 +1263,7 @@ export function buildEdgeCacheRules(hostname: string): CloudflareEdgeCacheRuleSp
       ref: "paper_sumo_bypass_dynamic_routes",
       description:
         "Never cache dynamic SSR sumo pages (per-request signed pageToken / live D1 / session state) or API endpoints at the edge",
-      expression: `(http.host eq "${normalizedHost}" and (http.request.uri.path eq "/" or http.request.uri.path eq "/banzuke" or http.request.uri.path eq "/draw" or starts_with(http.request.uri.path, "/battle/") or http.request.uri.path eq "/my-beya" or starts_with(http.request.uri.path, "/c/") or starts_with(http.request.uri.path, "/api/")))`,
+      expression: `(http.host eq "${normalizedHost}" and (http.request.uri.path eq "/" or http.request.uri.path eq "/yokozuna" or http.request.uri.path eq "/banzuke" or http.request.uri.path eq "/draw" or starts_with(http.request.uri.path, "/battle/") or http.request.uri.path eq "/my-beya" or starts_with(http.request.uri.path, "/c/") or starts_with(http.request.uri.path, "/api/")))`,
       action: "set_cache_settings",
       enabled: true,
       actionParameters: {

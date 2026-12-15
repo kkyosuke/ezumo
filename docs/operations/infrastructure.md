@@ -17,7 +17,7 @@
 | コード・アセット版 | `cloudflare.WorkerVersion` | `dev` / `prd` | `.open-next/bundle` モジュール（`_headers` 昇格含む）、`.open-next/assets-upload` 静的アセット、`ASSETS` / `DB` / `WORKER_SELF_REFERENCE` / `NEXT_PUBLIC_SITE_URL` / `BETTER_AUTH_URL` / `GAME_ACTION_SECRET` / `BETTER_AUTH_SECRET` / 任意 `GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`（秘密値はすべて `secret_text` + `additionalSecretOutputs: ["bindings"]`）、任意 Paid `limits` |
 | トラフィック切替 | `cloudflare.WorkersDeployment` | `dev` / `prd` | 100% トラフィックを最新版または `pinnedVersionId` へルーティング |
 | カスタムドメイン | `cloudflare.WorkersCustomDomain` | `dev` / `prd` | `dev.ezumo.kyosuke.dev` / `ezumo.kyosuke.dev` を紐付け（`deleteBeforeReplace: true`、`dev` は Access アプリ依存） |
-| エッジ Rate Limiting / Smart Tiered Cache / Edge Cache Rules / Web Analytics（任意） | `cloudflare.Ruleset` / `TieredCache` / `WebAnalyticsSite` | `prd`（オプトイン） | 共有 Zone `kyosuke.dev` 上の衝突回避のため既定 `false`。専用 Zone 移行時に環境変数で有効化可能（`paper-sumo` 動的ルート `/`, `/banzuke`, `/draw`, `/battle/*`, `/my-beya`, `/c/*`, `/api/*` を自動バイパス） |
+| エッジ Rate Limiting / Smart Tiered Cache / Edge Cache Rules / Web Analytics（任意） | `cloudflare.Ruleset` / `TieredCache` / `WebAnalyticsSite` | `prd`（オプトイン） | 共有 Zone `kyosuke.dev` 上の衝突回避のため既定 `false`。専用 Zone 移行時に環境変数で有効化可能（`paper-sumo` 動的ルート `/`, `/yokozuna`, `/banzuke`, `/draw`, `/battle/*`, `/my-beya`, `/c/*`, `/api/*` を自動バイパス） |
 | 月額予算アラート（任意） | `cloudflare.NotificationPolicy` | `prd`（オプトイン） | `CLOUDFLARE_BILLING_BUDGET_USD` ＋ `CLOUDFLARE_BILLING_ALERT_EMAILS`（`pulumi.secret` + `additionalSecretOutputs: ["mechanisms"]`）設定時のみ作成 |
 
 ## 共有 Zone（`kyosuke.dev`）衝突防止の設計判断
