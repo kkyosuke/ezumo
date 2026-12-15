@@ -106,15 +106,32 @@ test.describe("platform core on local workerd preview + D1", () => {
     await page.waitForTimeout(1250);
     await expect(page.getByTestId("opening-splash")).toHaveCount(0);
 
-    // Navigate to /yokozuna and confirm exact single-brand title, header brand SVG, and U1 layout
+    // Delay /yokozuna RSC navigation briefly to verify instant 0ms Sketchbook loading overlay & auto-clear
+    await page.route("**/yokozuna**", async (route) => {
+      await new Promise((r) => setTimeout(r, 320));
+      await route.continue();
+    });
+
+    // Navigate to /yokozuna and confirm loading UI appears immediately, clears on commit, and never resurrects on back
     await page.getByTestId("top-yokozuna-link").click();
+    await expect(page.getByTestId("nav-loading-overlay")).toBeVisible();
+    await expect(page.getByTestId("nav-progress-bar")).toBeVisible();
+    await expect(page.getByTestId("nav-loading-card")).toContainText("現横綱を呼び出し中…");
+
     await expect(page).toHaveURL(/\/yokozuna$/);
+    await expect(page.getByTestId("nav-loading-overlay")).toHaveCount(0);
+    await page.unroute("**/yokozuna**");
     await expect(page).toHaveTitle("横綱に挑む | ezumo");
     const brandLink = page.getByRole("link", { name: "ezumo（イラスト紙相撲）トップへ" });
     await expect(brandLink).toBeVisible();
     await expect(brandLink.locator("svg")).toBeVisible();
     const yokoCtaBox = await page.getByTestId("yokozuna-challenge-cta").boundingBox();
     expect(yokoCtaBox?.height ?? 0).toBeGreaterThanOrEqual(64);
+
+    // Navigating back to / must NOT resurrect the prior loading overlay
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId("nav-loading-overlay")).toHaveCount(0);
   });
 
   test("verifies /api/health, Better Auth route allowlist, Vary: Cookie, and zero guest cookies", async ({

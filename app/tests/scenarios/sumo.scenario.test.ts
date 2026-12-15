@@ -32,11 +32,13 @@ import {
   ensureNpcSeeded,
   enterAndBattle,
   getBanzukeSummary,
+  getCurrentYokozunaByClass,
   getMatchById,
   getMatchViewContext,
   getMyBeya,
   getOwnedRikishiById,
   getRikishiById,
+  getYokozunaSpotlight,
   markMyDefensesRead,
   nextStreakBattle,
   SumoServiceError,
@@ -427,8 +429,18 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
     const { d1, close } = createTestSqliteD1();
     try {
       const db = createAppDatabase(d1);
-      await ensureNpcSeeded(db);
-      await ensureNpcSeeded(db); // idempotent second call
+      // Lightweight spotlight auto-seeds an empty DB cleanly in a single fallback
+      const spotlight = await getYokozunaSpotlight(db);
+      expect(spotlight.totalMatches).toBe(0);
+      expect(spotlight.byClass.light.yokozuna?.id).toBe("npc_light_yokozuna");
+      expect(spotlight.byClass.mid.yokozuna?.id).toBe("npc_mid_yokozuna");
+      expect(spotlight.byClass.heavy.yokozuna?.id).toBe("npc_heavy_yokozuna");
+      expect(spotlight.byClass.mid.rankings.length).toBe(1);
+
+      const midYoko = await getCurrentYokozunaByClass(db, "mid");
+      expect(midYoko?.id).toBe("npc_mid_yokozuna");
+
+      await ensureNpcSeeded(db); // idempotent call
 
       const summary = await getBanzukeSummary(db);
       expect(summary.totalMatches).toBe(0);

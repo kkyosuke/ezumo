@@ -14,7 +14,7 @@ import type { BanzukeSummaryDto } from "@/lib/types";
 import { createAppDatabase } from "@/server/db";
 import { getServerRuntimeEnv } from "@/server/env";
 import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
-import { getBanzukeSummary } from "@/server/sumo/service";
+import { getYokozunaSpotlight } from "@/server/sumo/service";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +62,7 @@ const EMPTY_SUMMARY: BanzukeSummaryDto = {
 
 export default async function HomePage() {
   const env = await getServerRuntimeEnv();
-  const summary = env.db ? await getBanzukeSummary(createAppDatabase(env.db)) : EMPTY_SUMMARY;
+  const summary = env.db ? await getYokozunaSpotlight(createAppDatabase(env.db)) : EMPTY_SUMMARY;
 
   return (
     <SumoShell

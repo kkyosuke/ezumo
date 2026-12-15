@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { SumoShell } from "@/components/SumoShell";
 import { ChallengeLanding } from "@/features/challenge/ChallengeLanding";
 import { BRAND_NAME, formatBrandPageTitle } from "@/lib/brand";
@@ -20,6 +21,14 @@ export const dynamic = "force-dynamic";
 
 const SAFE_RIKISHI_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
+const loadChallengeRikishi = cache(async (rikishiId: string) => {
+  const env = await getServerRuntimeEnv();
+  if (!env.db) {
+    return null;
+  }
+  return getRikishiById(createAppDatabase(env.db), rikishiId);
+});
+
 export async function generateMetadata({
   params,
 }: {
@@ -29,11 +38,14 @@ export async function generateMetadata({
   if (!SAFE_RIKISHI_ID.test(rikishiId)) {
     return { title: "力士が見つかりません" };
   }
-  const [env, headerStore] = await Promise.all([getServerRuntimeEnv(), headers()]);
+  const [env, headerStore, target] = await Promise.all([
+    getServerRuntimeEnv(),
+    headers(),
+    loadChallengeRikishi(rikishiId),
+  ]);
   if (!env.db) {
     return { title: "挑戦状" };
   }
-  const target = await getRikishiById(createAppDatabase(env.db), rikishiId);
   if (!target) {
     return { title: "力士が見つかりません" };
   }
@@ -84,12 +96,12 @@ export default async function ChallengePage({
   if (!SAFE_RIKISHI_ID.test(rikishiId)) {
     notFound();
   }
-  const [env, headerStore] = await Promise.all([getServerRuntimeEnv(), headers()]);
-  if (!env.db) {
-    notFound();
-  }
-  const target = await getRikishiById(createAppDatabase(env.db), rikishiId);
-  if (!target) {
+  const [env, headerStore, target] = await Promise.all([
+    getServerRuntimeEnv(),
+    headers(),
+    loadChallengeRikishi(rikishiId),
+  ]);
+  if (!env.db || !target) {
     notFound();
   }
 

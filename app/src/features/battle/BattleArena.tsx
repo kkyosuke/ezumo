@@ -30,6 +30,7 @@ import {
 import { BRAND_DOWNLOAD_PREFIX, BRAND_HASHTAGS, formatBrandHashtagText } from "@/lib/brand";
 import { triggerBlobDownload } from "@/lib/browserDownload";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
+import { notifyNavigationEnd, notifyNavigationStart } from "@/lib/navigationEvents";
 import { buildSumoShareText, renderResultCardPng } from "@/lib/resultCard";
 import { buildChallengeUrl, buildXShareIntentUrl } from "@/lib/siteUrl";
 import { playSumoSfx } from "@/lib/sumoAudio";
@@ -987,6 +988,7 @@ export function BattleArena({
     setNextLoading(true);
     announceStatus("次の対戦相手を探しています…");
     playSumoSfx("taiko");
+    notifyNavigationStart("次の相手を呼出中…");
     try {
       const res = await onNextStreak({
         pageToken,
@@ -995,12 +997,14 @@ export function BattleArena({
         lastOpponentId: match.west.id,
       });
       if (!res.ok) {
+        notifyNavigationEnd();
         announceStatus(res.error);
         setNextLoading(false);
         return;
       }
       router.push(`/battle/${encodeURIComponent(res.data.id)}`);
     } catch {
+      notifyNavigationEnd();
       announceStatus("通信エラーが発生しました。もう一度お試しください");
       setNextLoading(false);
     }
