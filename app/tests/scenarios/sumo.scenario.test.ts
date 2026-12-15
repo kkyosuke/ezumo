@@ -32,11 +32,13 @@ import {
   ensureNpcSeeded,
   enterAndBattle,
   getBanzukeSummary,
+  getCurrentYokozunaByClass,
   getMatchById,
   getMatchViewContext,
   getMyBeya,
   getOwnedRikishiById,
   getRikishiById,
+  getYokozunaSpotlight,
   markMyDefensesRead,
   nextStreakBattle,
   SumoServiceError,
@@ -134,6 +136,30 @@ function makeBoxShape(mat: "black" | "red" | "blue"): readonly InkStroke[] {
       ],
     },
   ];
+}
+
+async function insertPartialNonYokozunaRow(targetDb: ReturnType<typeof createAppDatabase>) {
+  const now = new Date();
+  await targetDb.insert(rikishi).values({
+    id: "rk_partial_user",
+    userId: "user_partial",
+    name: "部分テスト丸",
+    authorName: "部分親方",
+    weightClass: "mid",
+    inkAmount: 450,
+    strokesJson: JSON.stringify(MID_FORTRESS),
+    massScore: 45,
+    stabilityScore: 70,
+    agilityScore: 60,
+    isNpc: false,
+    isYokozuna: false,
+    wins: 1,
+    losses: 0,
+    currentStreak: 1,
+    bestStreak: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
 }
 
 describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
@@ -427,8 +453,18 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
     const { d1, close } = createTestSqliteD1();
     try {
       const db = createAppDatabase(d1);
-      await ensureNpcSeeded(db);
-      await ensureNpcSeeded(db); // idempotent second call
+      // Lightweight spotlight auto-seeds an empty DB cleanly in a single fallback
+      const spotlight = await getYokozunaSpotlight(db);
+      expect(spotlight.totalMatches).toBe(0);
+      expect(spotlight.byClass.light.yokozuna?.id).toBe("npc_light_yokozuna");
+      expect(spotlight.byClass.mid.yokozuna?.id).toBe("npc_mid_yokozuna");
+      expect(spotlight.byClass.heavy.yokozuna?.id).toBe("npc_heavy_yokozuna");
+      expect(spotlight.byClass.mid.rankings.length).toBe(1);
+
+      const midYoko = await getCurrentYokozunaByClass(db, "mid");
+      expect(midYoko?.id).toBe("npc_mid_yokozuna");
+
+      await ensureNpcSeeded(db); // idempotent call
 
       const summary = await getBanzukeSummary(db);
       expect(summary.totalMatches).toBe(0);
@@ -445,6 +481,42 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
       expect(await getRikishiById(db, "missing_id")).toBeNull();
     } finally {
       close();
+    }
+
+    // Partial DB states (non-Yokozuna user row without NPC seed) must auto-seed independently in all 3 read paths
+    const partialSingle = createTestSqliteD1();
+    try {
+      const partialDb = createAppDatabase(partialSingle.d1);
+      await insertPartialNonYokozunaRow(partialDb);
+      const midYoko = await getCurrentYokozunaByClass(partialDb, "mid");
+      expect(midYoko?.id).toBe("npc_mid_yokozuna");
+      expect(midYoko?.isYokozuna).toBe(true);
+    } finally {
+      partialSingle.close();
+    }
+
+    const partialSpotlight = createTestSqliteD1();
+    try {
+      const partialDb = createAppDatabase(partialSpotlight.d1);
+      await insertPartialNonYokozunaRow(partialDb);
+      const spotlight = await getYokozunaSpotlight(partialDb);
+      expect(spotlight.byClass.light.yokozuna?.id).toBe("npc_light_yokozuna");
+      expect(spotlight.byClass.mid.yokozuna?.id).toBe("npc_mid_yokozuna");
+      expect(spotlight.byClass.heavy.yokozuna?.id).toBe("npc_heavy_yokozuna");
+    } finally {
+      partialSpotlight.close();
+    }
+
+    const partialBanzuke = createTestSqliteD1();
+    try {
+      const partialDb = createAppDatabase(partialBanzuke.d1);
+      await insertPartialNonYokozunaRow(partialDb);
+      const summary = await getBanzukeSummary(partialDb);
+      expect(summary.byClass.light.rankings.length).toBe(3);
+      expect(summary.byClass.mid.rankings.length).toBe(4);
+      expect(summary.byClass.heavy.rankings.length).toBe(3);
+    } finally {
+      partialBanzuke.close();
     }
   });
 

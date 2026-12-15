@@ -25,6 +25,7 @@ import {
   MIN_INK_PERCENT,
   WEIGHT_CLASS_META,
 } from "@/lib/inkPhysics";
+import { notifyNavigationEnd, notifyNavigationStart } from "@/lib/navigationEvents";
 import { generateRandomShikona, MAX_AUTHOR_LENGTH, MAX_SHIKONA_LENGTH } from "@/lib/shikona";
 import { playSumoSfx } from "@/lib/sumoAudio";
 import { useSumoBgm } from "@/lib/sumoBgm";
@@ -417,6 +418,7 @@ export function DrawStudio({
     setSubmitError(null);
     saveAuthorName(authorName);
     playSumoSfx("taiko");
+    notifyNavigationStart("立ち合い準備中…");
 
     try {
       const result = await onEnterBattle({
@@ -429,12 +431,14 @@ export function DrawStudio({
         targetRikishiId: targetOpponent?.id ?? null,
       });
       if (!result.ok) {
+        notifyNavigationEnd();
         setSubmitError(result.error);
         setSubmitting(false);
         return;
       }
       router.push(`/battle/${encodeURIComponent(result.data.id)}`);
     } catch {
+      notifyNavigationEnd();
       setSubmitError("通信エラーが発生しました。もう一度お試しください");
       setSubmitting(false);
     }

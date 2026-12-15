@@ -67,9 +67,8 @@ export default async function BanzukePage({
 }: {
   readonly searchParams: Promise<{ readonly class?: string }>;
 }) {
-  const params = await searchParams;
+  const [params, env] = await Promise.all([searchParams, getServerRuntimeEnv()]);
   const initialClass: WeightClass = isWeightClass(params.class) ? params.class : "mid";
-  const env = await getServerRuntimeEnv();
   const summary = env.db ? await getBanzukeSummary(createAppDatabase(env.db)) : EMPTY_SUMMARY;
 
   return (

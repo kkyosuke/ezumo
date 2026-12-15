@@ -5,7 +5,7 @@ import { isWeightClass } from "@/lib/inkPhysics";
 import type { BanzukeSummaryDto, WeightClass } from "@/lib/types";
 import { createAppDatabase } from "@/server/db";
 import { getServerRuntimeEnv } from "@/server/env";
-import { getBanzukeSummary } from "@/server/sumo/service";
+import { getYokozunaSpotlight } from "@/server/sumo/service";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +29,9 @@ export default async function YokozunaPage({
 }: {
   readonly searchParams: Promise<{ readonly class?: string }>;
 }) {
-  const params = await searchParams;
+  const [params, env] = await Promise.all([searchParams, getServerRuntimeEnv()]);
   const initialClass: WeightClass = isWeightClass(params.class) ? params.class : "mid";
-  const env = await getServerRuntimeEnv();
-  const summary = env.db ? await getBanzukeSummary(createAppDatabase(env.db)) : EMPTY_SUMMARY;
+  const summary = env.db ? await getYokozunaSpotlight(createAppDatabase(env.db)) : EMPTY_SUMMARY;
 
   return (
     <SumoShell>

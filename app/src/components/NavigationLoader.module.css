@@ -1,0 +1,76 @@
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.barTrack {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: var(--sumo-max-width);
+  height: 3.5px;
+  background-color: rgba(201, 49, 43, 0.16);
+  overflow: hidden;
+  z-index: 82;
+  pointer-events: none;
+}
+
+.barFill {
+  height: 100%;
+  width: 45%;
+  background-color: var(--sumo-vermilion);
+  border-radius: 0 9999px 9999px 0;
+  animation: progressGlide 1.05s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+}
+
+.backdrop {
+  width: 100%;
+  max-width: var(--sumo-max-width);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(251, 247, 238, 0.72);
+  opacity: 0;
+  animation: overlayReveal 0.14s ease 0.06s forwards;
+}
+
+@keyframes progressGlide {
+  0% {
+    transform: translateX(-110%);
+  }
+  55% {
+    transform: translateX(115%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes overlayReveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barFill {
+    width: 100%;
+    transform: none;
+    animation: none;
+  }
+
+  .backdrop {
+    opacity: 1;
+    animation: none;
+  }
+}

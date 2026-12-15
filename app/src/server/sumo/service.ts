@@ -171,10 +171,17 @@ function queryClassRankings(db: AppDatabase, weightClass: WeightClass) {
     .limit(15);
 }
 
-export async function getBanzukeSummary(db: AppDatabase): Promise<BanzukeSummaryDto> {
-  await ensureNpcSeeded(db);
+function queryClassYokozuna(db: AppDatabase, weightClass: WeightClass) {
+  return db
+    .select()
+    .from(rikishi)
+    .where(eq(rikishi.weightClass, weightClass))
+    .orderBy(desc(rikishi.isYokozuna), desc(rikishi.bestStreak), desc(rikishi.wins))
+    .limit(1);
+}
 
-  const [lightRows, midRows, heavyRows, hallRows, matchCountRows] = await Promise.all([
+function fetchBanzukeBatch(db: AppDatabase) {
+  return db.batch([
     queryClassRankings(db, "light"),
     queryClassRankings(db, "mid"),
     queryClassRankings(db, "heavy"),
@@ -186,6 +193,64 @@ export async function getBanzukeSummary(db: AppDatabase): Promise<BanzukeSummary
       .limit(20),
     db.select({ count: sql<number>`count(*)` }).from(matches),
   ]);
+}
+
+function fetchYokozunaSpotlightBatch(db: AppDatabase) {
+  return db.batch([
+    queryClassYokozuna(db, "light"),
+    queryClassYokozuna(db, "mid"),
+    queryClassYokozuna(db, "heavy"),
+    db.select({ count: sql<number>`count(*)` }).from(matches),
+  ]);
+}
+
+/**
+ * Lightweight 1-round-trip D1 query for TOP (/) and Yokozuna Lobby (/yokozuna):
+ * fetches only the 3 current class Yokozuna + total match count (4 rows instead of 65+).
+ */
+export async function getYokozunaSpotlight(db: AppDatabase): Promise<BanzukeSummaryDto> {
+  let [lightRows, midRows, heavyRows, matchCountRows] = await fetchYokozunaSpotlightBatch(db);
+  if (!lightRows[0]?.isYokozuna || !midRows[0]?.isYokozuna || !heavyRows[0]?.isYokozuna) {
+    await ensureNpcSeeded(db);
+    [lightRows, midRows, heavyRows, matchCountRows] = await fetchYokozunaSpotlightBatch(db);
+  }
+
+  const light = lightRows.map(toRikishiDto);
+  const mid = midRows.map(toRikishiDto);
+  const heavy = heavyRows.map(toRikishiDto);
+
+  return {
+    byClass: {
+      light: { yokozuna: pickYokozuna(light), rankings: light },
+      mid: { yokozuna: pickYokozuna(mid), rankings: mid },
+      heavy: { yokozuna: pickYokozuna(heavy), rankings: heavy },
+    },
+    kinboshiHall: [],
+    totalMatches: Number(matchCountRows[0]?.count ?? 0),
+  };
+}
+
+/**
+ * Focused 1-row D1 lookup for /draw?mode=yokozuna&class=<cls> without loading full rankings.
+ */
+export async function getCurrentYokozunaByClass(
+  db: AppDatabase,
+  weightClass: WeightClass,
+): Promise<RikishiPublicDto | null> {
+  let rows = await queryClassYokozuna(db, weightClass);
+  if (!rows[0]?.isYokozuna) {
+    await ensureNpcSeeded(db);
+    rows = await queryClassYokozuna(db, weightClass);
+  }
+  return rows[0] ? toRikishiDto(rows[0]) : null;
+}
+
+export async function getBanzukeSummary(db: AppDatabase): Promise<BanzukeSummaryDto> {
+  let [lightRows, midRows, heavyRows, hallRows, matchCountRows] = await fetchBanzukeBatch(db);
+  if (!lightRows[0]?.isYokozuna || !midRows[0]?.isYokozuna || !heavyRows[0]?.isYokozuna) {
+    await ensureNpcSeeded(db);
+    [lightRows, midRows, heavyRows, hallRows, matchCountRows] = await fetchBanzukeBatch(db);
+  }
 
   const light = lightRows.map(toRikishiDto);
   const mid = midRows.map(toRikishiDto);
@@ -224,8 +289,11 @@ export async function getRikishiById(
   db: AppDatabase,
   id: string,
 ): Promise<RikishiPublicDto | null> {
-  await ensureNpcSeeded(db);
-  const rows = await db.select().from(rikishi).where(eq(rikishi.id, id)).limit(1);
+  let rows = await db.select().from(rikishi).where(eq(rikishi.id, id)).limit(1);
+  if (rows.length === 0 && id.startsWith("npc_")) {
+    await ensureNpcSeeded(db);
+    rows = await db.select().from(rikishi).where(eq(rikishi.id, id)).limit(1);
+  }
   return rows[0] ? toRikishiDto(rows[0]) : null;
 }
 

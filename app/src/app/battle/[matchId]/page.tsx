@@ -18,16 +18,15 @@ export default async function BattlePage({
 }: {
   readonly params: Promise<{ readonly matchId: string }>;
 }) {
-  const { matchId } = await params;
-  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(matchId)) {
-    notFound();
-  }
-  const env = await getServerRuntimeEnv();
-  if (!env.db) {
+  const [{ matchId }, env, headerStore] = await Promise.all([
+    params,
+    getServerRuntimeEnv(),
+    headers(),
+  ]);
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(matchId) || !env.db) {
     notFound();
   }
 
-  const headerStore = await headers();
   const origin = resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
   const sessionLookup = await getActiveSessionFromHeaders(headerStore);
   const viewerUserId = sessionLookup.session?.userId ?? null;
