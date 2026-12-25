@@ -198,6 +198,8 @@ export function BattleArena({
   const stageDimsRef = useRef({ width: 320, height: 240 });
   const repaintStaticRef = useRef<(() => void) | null>(null);
   const repaintAtMsRef = useRef<((targetMs: number) => void) | null>(null);
+  const stopLoopRef = useRef<(() => void) | null>(null);
+  const hasManualScrubRef = useRef(false);
   const replaySpeedRef = useRef<ReplaySpeedRate>(0.5);
   const scrubMsRef = useRef(0);
   const particlesRef = useRef<InternalParticle[]>([]);
@@ -668,6 +670,7 @@ export function BattleArena({
 
     // Static render when S6 replay is paused (preserves current scrubbed frame)
     if (viewMode === "result" && replayPaused) {
+      stopLoopRef.current = null;
       const paintStatic = () => {
         const atMs = Math.max(0, Math.min(endMs, scrubMsRef.current));
         const showStamp = atMs >= endMs - 40 ? { progress: 1 } : null;
@@ -683,14 +686,29 @@ export function BattleArena({
 
     repaintStaticRef.current = null;
     let rafId: number | null = null;
+    let stopped = false;
+    stopLoopRef.current = () => {
+      stopped = true;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
     let lastNow = performance.now();
     const defaultReplayStart = Math.max(0, endMs - REPLAY_CLIP_MS);
     let simMs =
       viewMode === "playing"
         ? 0
-        : scrubMsRef.current > 0 && scrubMsRef.current < endMs - 40
-          ? scrubMsRef.current
-          : defaultReplayStart;
+        : hasManualScrubRef.current
+          ? scrubMsRef.current >= endMs - 40
+            ? 0
+            : Math.max(0, scrubMsRef.current)
+          : scrubMsRef.current > 0 && scrubMsRef.current < endMs - 40
+            ? scrubMsRef.current
+            : defaultReplayStart;
+    if (viewMode === "result") {
+      hasManualScrubRef.current = false;
+    }
     let introElapsedMs = viewMode === "playing" && !reducedMotion ? 0 : INTRO_NOKOTTA_MS;
     let nokottaPlayed = introElapsedMs >= INTRO_HAKKEYOI_MS;
     let cutinElapsedMs = 0;
@@ -712,7 +730,7 @@ export function BattleArena({
     }
 
     const tick = (now: number) => {
-      if (pausedForHidden) {
+      if (stopped || pausedForHidden) {
         rafId = null;
         return;
       }
@@ -841,10 +859,15 @@ export function BattleArena({
         }
       }
 
-      rafId = requestAnimationFrame(tick);
+      if (!stopped) {
+        rafId = requestAnimationFrame(tick);
+      }
     };
 
     const handleVisibility = () => {
+      if (stopped) {
+        return;
+      }
       if (document.hidden) {
         pausedForHidden = true;
         if (rafId !== null) {
@@ -866,6 +889,8 @@ export function BattleArena({
     }
 
     return () => {
+      stopped = true;
+      stopLoopRef.current = null;
       document.removeEventListener("visibilitychange", handleVisibility);
       repaintAtMsRef.current = null;
       if (rafId !== null) {
@@ -907,7 +932,12 @@ export function BattleArena({
   // PC keyboard shortcut: Space to cheer during S5 or pause/resume replay in S6
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || qrOpen || analysisOpen) {
+      if (
+        event.code !== "Space" ||
+        qrOpen ||
+        analysisOpen ||
+        document.querySelector("dialog[open]") !== null
+      ) {
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -915,6 +945,7 @@ export function BattleArena({
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
           target.tagName === "BUTTON" ||
           target.tagName === "A" ||
           target.isContentEditable)
@@ -934,6 +965,7 @@ export function BattleArena({
 
   const handleSkipToResult = () => {
     playSumoSfx(match.isKinboshi ? "kinboshi" : match.winnerSide === "east" ? "win" : "lose");
+    hasManualScrubRef.current = false;
     scrubMsRef.current = endMs;
     setScrubMs(endMs);
     setClockSec((endMs / 1000).toFixed(1));
@@ -955,6 +987,9 @@ export function BattleArena({
     if (!Number.isFinite(nextMs)) {
       return;
     }
+    // Synchronously halt active rAF loop before painting scrubbed position so no stale frame overwrites it
+    stopLoopRef.current?.();
+    hasManualScrubRef.current = true;
     scrubMsRef.current = nextMs;
     setScrubMs(nextMs);
     setReplayPaused(true);
@@ -977,6 +1012,7 @@ export function BattleArena({
     cameraFocusYRef.current = match.replay.stageHeight / 2;
     clockBucketRef.current = -1;
     phaseRef.current = 1;
+    hasManualScrubRef.current = false;
     scrubMsRef.current = 0;
     setScrubMs(0);
     setClockSec("0.0");

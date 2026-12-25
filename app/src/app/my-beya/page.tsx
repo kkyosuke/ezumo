@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
 
 export default async function MyBeyaPage() {
   const [env, headerStore] = await Promise.all([getServerRuntimeEnv(), headers()]);
-  const origin =
-    env.betterAuthUrl ?? resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
+  const requestOrigin = resolveRequestOriginFromHeaders(headerStore) ?? DEFAULT_LOCAL_SITE_ORIGIN;
+  const siteOrigin = env.betterAuthUrl ?? requestOrigin;
   const lookup = await getActiveSessionFromHeaders(headerStore);
 
   let beya = createEmptyMyBeya(lookup.googleLinkEnabled);
@@ -30,7 +30,7 @@ export default async function MyBeyaPage() {
       issuePageActionToken({
         scope: "my-beya",
         pagePath: "/my-beya",
-        origin,
+        origin: requestOrigin,
       }),
     ]);
     beya = loadedBeya;
@@ -41,7 +41,7 @@ export default async function MyBeyaPage() {
     <SumoShell>
       <MyBeyaPanel
         initialData={beya}
-        siteOrigin={origin}
+        siteOrigin={siteOrigin}
         pageToken={pageToken}
         onRunSparring={sparringMatchAction}
         lookupFailed={lookup.lookupFailed}

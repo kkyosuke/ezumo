@@ -1129,6 +1129,10 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
         }),
       ).rejects.toThrow(SumoServiceError);
 
+      // Official totalMatches on Spotlight & Banzuke must NOT be inflated by sparring bouts
+      const spotlightBeforeSpar = await getYokozunaSpotlight(db);
+      const banzukeBeforeSpar = await getBanzukeSummary(db);
+
       // Valid sparring match between two owned rikishi (and mirror match)
       const spar = await runSparringBattle(db, {
         userId: "user_spar",
@@ -1150,6 +1154,11 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
       });
       expect(mirrorSpar.mode).toBe("sparring");
       expect(mirrorSpar.east.id).toBe(mirrorSpar.west.id);
+
+      const spotlightAfterSpar = await getYokozunaSpotlight(db);
+      const banzukeAfterSpar = await getBanzukeSummary(db);
+      expect(spotlightAfterSpar.totalMatches).toBe(spotlightBeforeSpar.totalMatches);
+      expect(banzukeAfterSpar.totalMatches).toBe(banzukeBeforeSpar.totalMatches);
 
       // Official stats, streaks, and defense counters must be 100% untouched by sparring
       const afterEast = await getRikishiById(db, match1!.east.id);
@@ -1192,6 +1201,38 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
         now: fixedNow,
       });
       expect(fifthBout.west.id).toBe("npc_mid_yokozuna");
+
+      // Stratified candidate pool: even with 50 high-streak elites in mid class, streak=0 newcomer still faces warm-up low-streak opponents
+      for (let i = 0; i < 50; i += 1) {
+        await db.insert(rikishi).values({
+          id: `rk_elite_${i}`,
+          userId: "user_elite",
+          name: `強豪関${i}`,
+          authorName: "強豪親方",
+          weightClass: "mid",
+          inkAmount: 450,
+          strokesJson: JSON.stringify(MID_FORTRESS),
+          massScore: 45,
+          stabilityScore: 70,
+          agilityScore: 60,
+          wins: 50,
+          losses: 0,
+          currentStreak: 50,
+          bestStreak: 50,
+          createdAt: fixedNow,
+          updatedAt: fixedNow,
+        });
+      }
+      const warmUpBout = await enterAndBattle(db, {
+        mode: "streak",
+        rawStrokes: MID_FORTRESS,
+        shikona: "入門テスト丸",
+        authorName: "新人親方",
+        userId: "user_rookie",
+        seed: 1,
+        now: fixedNow,
+      });
+      expect(warmUpBout.west.bestStreak).toBeLessThan(50);
 
       // My Beya reflects recentBattles (official + sparring), excludes sparring from defenseLogs,
       // populates kimariteDex from official wins, and evaluates JST dailyChallenge

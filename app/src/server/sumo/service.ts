@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { isKimarite } from "@/lib/battleAnalysis";
 import { evaluateDailyChallenge, getJstDayStartUtcMs } from "@/lib/dailyChallenge";
@@ -32,8 +32,34 @@ import { simulateSumoMatch } from "./engine";
 import { computeWinRate, evaluateMatchProgression, selectTieredOpponentIndex } from "./rules";
 
 type RikishiRow = typeof rikishi.$inferSelect;
-type MatchRow = typeof matches.$inferSelect;
 
+const MATCH_LOG_COLUMNS = {
+  id: matches.id,
+  mode: matches.mode,
+  weightClass: matches.weightClass,
+  challengerId: matches.challengerId,
+  defenderId: matches.defenderId,
+  winnerSide: matches.winnerSide,
+  kimarite: matches.kimarite,
+  durationMs: matches.durationMs,
+  isKinboshi: matches.isKinboshi,
+  createdAt: matches.createdAt,
+} as const;
+
+interface MatchLogRow {
+  readonly id: string;
+  readonly mode: string;
+  readonly weightClass: string;
+  readonly challengerId: string;
+  readonly defenderId: string;
+  readonly winnerSide: string;
+  readonly kimarite: string;
+  readonly durationMs: number;
+  readonly isKinboshi: boolean;
+  readonly createdAt: Date;
+}
+
+const JST_DAY_MS = 24 * 60 * 60 * 1000;
 const IN_ARRAY_CHUNK_SIZE = 50;
 
 export class SumoServiceError extends Error {
@@ -194,7 +220,10 @@ function fetchBanzukeBatch(db: AppDatabase) {
       .where(isNotNull(yokozunaHistory.defeatedByMatchId))
       .orderBy(desc(yokozunaHistory.defeatedAt))
       .limit(20),
-    db.select({ count: sql<number>`count(*)` }).from(matches),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(matches)
+      .where(ne(matches.mode, "sparring")),
   ]);
 }
 
@@ -203,7 +232,10 @@ function fetchYokozunaSpotlightBatch(db: AppDatabase) {
     queryClassYokozuna(db, "light"),
     queryClassYokozuna(db, "mid"),
     queryClassYokozuna(db, "heavy"),
-    db.select({ count: sql<number>`count(*)` }).from(matches),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(matches)
+      .where(ne(matches.mode, "sparring")),
   ]);
 }
 
@@ -439,7 +471,7 @@ async function resolveDefender(options: {
     }
   }
 
-  const [yokoCandidates, recentCandidates] = await Promise.all([
+  const [yokoCandidates, topCandidates, warmUpCandidates, recentCandidates] = await Promise.all([
     db
       .select()
       .from(rikishi)
@@ -456,11 +488,28 @@ async function resolveDefender(options: {
       .from(rikishi)
       .where(and(eq(rikishi.weightClass, weightClass), ne(rikishi.id, challengerId)))
       .orderBy(desc(rikishi.bestStreak), desc(rikishi.updatedAt))
-      .limit(40),
+      .limit(15),
+    db
+      .select()
+      .from(rikishi)
+      .where(and(eq(rikishi.weightClass, weightClass), ne(rikishi.id, challengerId)))
+      .orderBy(asc(rikishi.bestStreak), desc(rikishi.updatedAt))
+      .limit(15),
+    db
+      .select()
+      .from(rikishi)
+      .where(and(eq(rikishi.weightClass, weightClass), ne(rikishi.id, challengerId)))
+      .orderBy(desc(rikishi.updatedAt))
+      .limit(15),
   ]);
 
   const dedupedMap = new Map<string, RikishiRow>();
-  for (const row of [...yokoCandidates, ...recentCandidates]) {
+  for (const row of [
+    ...yokoCandidates,
+    ...topCandidates,
+    ...warmUpCandidates,
+    ...recentCandidates,
+  ]) {
     dedupedMap.set(row.id, row);
   }
   const candidates = Array.from(dedupedMap.values());
@@ -1080,7 +1129,7 @@ export async function runSparringBattle(
 }
 
 function toDefenseLogEntries(
-  matchRows: readonly MatchRow[],
+  matchRows: readonly MatchLogRow[],
   rikishiById: ReadonlyMap<string, RikishiRow>,
 ): DefenseLogEntryDto[] {
   return matchRows.map((m) => {
@@ -1101,7 +1150,7 @@ function toDefenseLogEntries(
 }
 
 function toPlayerBattleLogEntries(
-  matchRows: readonly MatchRow[],
+  matchRows: readonly MatchLogRow[],
   rikishiById: ReadonlyMap<string, RikishiRow>,
 ): PlayerBattleLogEntryDto[] {
   return matchRows.map((m) => {
@@ -1156,7 +1205,9 @@ export async function getMyBeya(
     return createEmptyMyBeya(options.googleLinkEnabled, nowMs);
   }
 
-  const jstDayStart = new Date(getJstDayStartUtcMs(nowMs));
+  const jstDayStartMs = getJstDayStartUtcMs(nowMs);
+  const jstDayStart = new Date(jstDayStartMs);
+  const jstNextDayStart = new Date(jstDayStartMs + JST_DAY_MS);
 
   const [
     myRows,
@@ -1182,19 +1233,19 @@ export async function getMyBeya(
       .from(rikishi)
       .where(eq(rikishi.userId, options.userId)),
     db
-      .select()
+      .select(MATCH_LOG_COLUMNS)
       .from(matches)
       .where(and(eq(matches.defenderUserId, options.userId), ne(matches.mode, "sparring")))
       .orderBy(desc(matches.createdAt))
       .limit(20),
     db
-      .select()
+      .select(MATCH_LOG_COLUMNS)
       .from(matches)
       .where(and(eq(matches.challengerUserId, options.userId), eq(matches.isKinboshi, true)))
       .orderBy(desc(matches.createdAt))
       .limit(20),
     db
-      .select()
+      .select(MATCH_LOG_COLUMNS)
       .from(matches)
       .where(eq(matches.challengerUserId, options.userId))
       .orderBy(desc(matches.createdAt))
@@ -1224,9 +1275,12 @@ export async function getMyBeya(
         and(
           eq(matches.challengerUserId, options.userId),
           ne(matches.mode, "sparring"),
+          eq(matches.winnerSide, "east"),
           gte(matches.createdAt, jstDayStart),
+          lt(matches.createdAt, jstNextDayStart),
         ),
       )
+      .orderBy(desc(matches.createdAt))
       .limit(50),
   ]);
 

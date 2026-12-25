@@ -290,6 +290,7 @@ export function simulateSumoMatch(input: SimulateMatchInput): SimulateMatchResul
   let stepImpact = 0;
 
   Matter.Events.on(engine, "collisionStart", (event) => {
+    let reboundApplied = false;
     for (const pair of event.pairs) {
       const aLabel = pair.bodyA.parent.label;
       const bLabel = pair.bodyB.parent.label;
@@ -302,8 +303,10 @@ export function simulateSumoMatch(input: SimulateMatchInput): SimulateMatchResul
         // More sensitive impact normalization so medium clashes spark & heavy slams hit 0.8-1.0
         stepImpact = Math.max(stepImpact, Math.min(1, relSpeed / 4.2));
 
-        // Localized rubber rebound when a fighter leads with red-rubber strokes on its front edge
-        if (relSpeed >= 1.2) {
+        // Localized rubber rebound when a fighter leads with red-rubber strokes on its front edge.
+        // Apply at most once per step so multi-part compound collisions cannot stack N× impulse.
+        if (!reboundApplied && relSpeed >= 1.2) {
+          reboundApplied = true;
           const pushDirFromEast = westBuilt.body.position.x >= eastBuilt.body.position.x ? 1 : -1;
           if (eastBuilt.frontRedRatio >= 0.3) {
             const boost = Math.min(0.015, relSpeed * 0.0028) * eastBuilt.frontRedRatio;

@@ -290,22 +290,29 @@ export function DrawStudio({
     trialPose,
   ]);
 
-  const triggerInkCapFeedback = useCallback(() => {
-    if (capNotifiedRef.current) {
-      return;
-    }
-    capNotifiedRef.current = true;
-    playSumoSfx("edgeWarn");
-    setTrialVerdict(`インク上限（${maxInkPercent}%）に達しました！`);
-    setCapPulsing(true);
-    if (capPulseTimerRef.current !== null) {
-      window.clearTimeout(capPulseTimerRef.current);
-    }
-    capPulseTimerRef.current = window.setTimeout(() => {
-      capPulseTimerRef.current = null;
-      setCapPulsing(false);
-    }, 380);
-  }, [maxInkPercent]);
+  const triggerInkCapFeedback = useCallback(
+    (kind: "ink" | "strokes" = "ink") => {
+      if (capNotifiedRef.current) {
+        return;
+      }
+      capNotifiedRef.current = true;
+      playSumoSfx("edgeWarn");
+      setTrialVerdict(
+        kind === "strokes"
+          ? `ストローク上限（${MAX_STROKES}本）に達しました！`
+          : `インク上限（${maxInkPercent}%）に達しました！`,
+      );
+      setCapPulsing(true);
+      if (capPulseTimerRef.current !== null) {
+        window.clearTimeout(capPulseTimerRef.current);
+      }
+      capPulseTimerRef.current = window.setTimeout(() => {
+        capPulseTimerRef.current = null;
+        setCapPulsing(false);
+      }, 380);
+    },
+    [maxInkPercent],
+  );
 
   const pushUndoSnapshot = useCallback((snapshot: InkStroke[]) => {
     undoStackRef.current = [...undoStackRef.current.slice(-(MAX_HISTORY_ENTRIES - 1)), snapshot];
@@ -339,8 +346,12 @@ export function DrawStudio({
       return;
     }
     capNotifiedRef.current = false;
-    if (activeLengthRef.current >= maxLengthPx || strokesRef.current.length >= MAX_STROKES) {
-      triggerInkCapFeedback();
+    if (activeLengthRef.current >= maxLengthPx) {
+      triggerInkCapFeedback("ink");
+      return;
+    }
+    if (strokesRef.current.length >= MAX_STROKES) {
+      triggerInkCapFeedback("strokes");
       return;
     }
     const pt = toCanvasCoord(event.clientX, event.clientY);
@@ -471,7 +482,10 @@ export function DrawStudio({
   };
 
   const handleUndo = useCallback(() => {
-    if (strokesRef.current.length === 0 && undoStackRef.current.length === 0) {
+    if (
+      activePointerIdRef.current !== null ||
+      (strokesRef.current.length === 0 && undoStackRef.current.length === 0)
+    ) {
       return;
     }
     cancelTrial();
@@ -492,7 +506,7 @@ export function DrawStudio({
   }, [cancelTrial, commitStrokes]);
 
   const handleRedo = useCallback(() => {
-    if (redoStackRef.current.length === 0) {
+    if (activePointerIdRef.current !== null || redoStackRef.current.length === 0) {
       return;
     }
     cancelTrial();
@@ -533,13 +547,22 @@ export function DrawStudio({
   // PC keyboard shortcuts: Ctrl/Cmd+Z for Undo, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y for Redo
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (confirmOpen || (!event.ctrlKey && !event.metaKey) || event.altKey) {
+      if (
+        confirmOpen ||
+        activePointerIdRef.current !== null ||
+        document.querySelector("dialog[open]") !== null ||
+        (!event.ctrlKey && !event.metaKey) ||
+        event.altKey
+      ) {
         return;
       }
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
       ) {
         return;
       }
