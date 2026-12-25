@@ -2,7 +2,7 @@ export type WeightClass = "light" | "mid" | "heavy";
 
 export type InkMaterial = "black" | "red" | "blue";
 
-export type MatchMode = "streak" | "yokozuna" | "challenge";
+export type MatchMode = "streak" | "yokozuna" | "challenge" | "sparring";
 
 export type MatchSide = "east" | "west";
 
@@ -11,8 +11,12 @@ export type BattlePhase = 1 | 2 | 3;
 export type Kimarite =
   | "押し出し"
   | "突き出し"
+  | "送り出し"
   | "上手投げ"
   | "浴びせ倒し"
+  | "すくい投げ"
+  | "叩き込み"
+  | "押し倒し"
   | "うっちゃり"
   | "勇み足"
   | "つきひざ"
@@ -32,6 +36,12 @@ export interface StrokeBounds {
   readonly maxY: number;
 }
 
+export interface InkMaterialRatios {
+  readonly black: number;
+  readonly red: number;
+  readonly blue: number;
+}
+
 export interface InkAnalysis {
   readonly totalLengthPx: number;
   readonly inkPercent: number;
@@ -40,7 +50,11 @@ export interface InkAnalysis {
   readonly canEnter: boolean;
   readonly cogX: number;
   readonly cogY: number;
+  readonly footMinX: number;
+  readonly footMaxX: number;
   readonly footSpan: number;
+  readonly cogBalanced: boolean;
+  readonly materialRatios: InkMaterialRatios;
   readonly massScore: number;
   readonly stabilityScore: number;
   readonly agilityScore: number;
@@ -162,6 +176,29 @@ export interface DefenseLogEntryDto {
   readonly createdAtMs: number;
 }
 
+export interface PlayerBattleLogEntryDto {
+  readonly matchId: string;
+  readonly mode: MatchMode;
+  readonly weightClass: WeightClass;
+  readonly eastName: string;
+  readonly westName: string;
+  readonly won: boolean;
+  readonly kimarite: Kimarite;
+  readonly isKinboshi: boolean;
+  readonly durationMs: number;
+  readonly createdAtMs: number;
+}
+
+export interface DailyChallengeStatusDto {
+  readonly id: string;
+  readonly dateKeyJst: string;
+  readonly title: string;
+  readonly description: string;
+  readonly drawHref: string;
+  readonly completed: boolean;
+  readonly progressText: string;
+}
+
 export interface MyBeyaDto {
   readonly authenticated: boolean;
   readonly isAnonymous: boolean;
@@ -172,6 +209,9 @@ export interface MyBeyaDto {
   readonly myRikishi: readonly RikishiPublicDto[];
   readonly defenseLogs: readonly DefenseLogEntryDto[];
   readonly earnedKinboshi: readonly DefenseLogEntryDto[];
+  readonly recentBattles: readonly PlayerBattleLogEntryDto[];
+  readonly kimariteDex: readonly Kimarite[];
+  readonly dailyChallenge: DailyChallengeStatusDto;
 }
 
 export type ActionResult<T> =

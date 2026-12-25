@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getActiveSessionFromHeaders } from "@/server/auth";
 import { COOKIE_API_HEADERS } from "@/server/http";
 import { resolveRequestOriginFromHeaders } from "@/server/requestOrigin";
-import { getMyBeya, markMyDefensesRead } from "@/server/sumo/service";
+import { createEmptyMyBeya, getMyBeya, markMyDefensesRead } from "@/server/sumo/service";
 
 export const dynamic = "force-dynamic";
 
@@ -15,20 +15,9 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
   if (!lookup.session) {
-    return NextResponse.json(
-      {
-        authenticated: false,
-        isAnonymous: true,
-        googleLinkEnabled: lookup.googleLinkEnabled,
-        unreadDefenses: 0,
-        totalDefenseWins: 0,
-        totalDefenseLosses: 0,
-        myRikishi: [],
-        defenseLogs: [],
-        earnedKinboshi: [],
-      },
-      { headers: COOKIE_API_HEADERS },
-    );
+    return NextResponse.json(createEmptyMyBeya(lookup.googleLinkEnabled), {
+      headers: COOKIE_API_HEADERS,
+    });
   }
   const beya = await getMyBeya(lookup.session.db, {
     userId: lookup.session.userId,

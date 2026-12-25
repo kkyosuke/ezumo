@@ -1,6 +1,11 @@
 import { deflateSync } from "node:zlib";
-import { type OgRgbImage, renderHomeOgRgb, renderRikishiOgRgb } from "@/lib/ogRaster";
-import type { RikishiPublicDto } from "@/lib/types";
+import {
+  type OgRgbImage,
+  renderHomeOgRgb,
+  renderMatchOgRgb,
+  renderRikishiOgRgb,
+} from "@/lib/ogRaster";
+import type { MatchDetailDto, RikishiPublicDto } from "@/lib/types";
 
 const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -106,4 +111,8 @@ export function renderHomeOgPng(): Uint8Array {
 
 export function renderRikishiOgPng(rikishi: RikishiPublicDto): Uint8Array {
   return encodeRgbToPng(renderRikishiOgRgb(rikishi));
+}
+
+export function renderMatchOgPng(match: MatchDetailDto): Uint8Array {
+  return encodeRgbToPng(renderMatchOgRgb(match));
 }

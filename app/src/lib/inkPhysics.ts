@@ -176,6 +176,9 @@ export function computeStrokeLength(pts: readonly StrokePoint[]): number {
 
 export function analyzeStrokes(strokes: readonly InkStroke[]): InkAnalysis {
   let totalLengthPx = 0;
+  let blackLengthPx = 0;
+  let redLengthPx = 0;
+  let blueLengthPx = 0;
   let weightedX = 0;
   let weightedY = 0;
   let minX = DRAW_CANVAS_SIZE;
@@ -198,6 +201,13 @@ export function analyzeStrokes(strokes: readonly InkStroke[]): InkAnalysis {
         const segLen = Math.hypot(pt[0] - prev[0], pt[1] - prev[1]);
         if (segLen > 0) {
           totalLengthPx += segLen;
+          if (stroke.mat === "red") {
+            redLengthPx += segLen;
+          } else if (stroke.mat === "blue") {
+            blueLengthPx += segLen;
+          } else {
+            blackLengthPx += segLen;
+          }
           weightedX += ((prev[0] + pt[0]) / 2) * segLen;
           weightedY += ((prev[1] + pt[1]) / 2) * segLen;
         }
@@ -214,7 +224,11 @@ export function analyzeStrokes(strokes: readonly InkStroke[]): InkAnalysis {
       canEnter: false,
       cogX: DRAW_CANVAS_SIZE / 2,
       cogY: DRAW_CANVAS_SIZE / 2,
+      footMinX: 0,
+      footMaxX: 0,
       footSpan: 0,
+      cogBalanced: false,
+      materialRatios: { black: 0, red: 0, blue: 0 },
       massScore: 0,
       stabilityScore: 0,
       agilityScore: 0,
@@ -241,7 +255,15 @@ export function analyzeStrokes(strokes: readonly InkStroke[]): InkAnalysis {
       if (pt[0] > footMaxX) footMaxX = pt[0];
     }
   }
-  const footSpan = footMaxX >= footMinX ? Math.round((footMaxX - footMinX) * 10) / 10 : 0;
+  const hasFoot = footMaxX >= footMinX;
+  const roundedFootMinX = hasFoot ? Math.round(footMinX * 10) / 10 : Math.round(minX * 10) / 10;
+  const roundedFootMaxX = hasFoot ? Math.round(footMaxX * 10) / 10 : Math.round(maxX * 10) / 10;
+  const footSpan = hasFoot ? Math.round((footMaxX - footMinX) * 10) / 10 : 0;
+  const cogBalanced = footSpan >= 16 && cogX >= roundedFootMinX - 4 && cogX <= roundedFootMaxX + 4;
+
+  const redPct = Math.round((redLengthPx / totalLengthPx) * 100);
+  const bluePct = Math.round((blueLengthPx / totalLengthPx) * 100);
+  const blackPct = Math.max(0, Math.min(100, Math.round((blackLengthPx / totalLengthPx) * 100)));
 
   // Mass scales directly with inkPercent
   const massScore = Math.max(10, Math.min(100, Math.round(inkPercent)));
@@ -263,7 +285,11 @@ export function analyzeStrokes(strokes: readonly InkStroke[]): InkAnalysis {
     canEnter: weightClass !== null,
     cogX,
     cogY,
+    footMinX: roundedFootMinX,
+    footMaxX: roundedFootMaxX,
     footSpan,
+    cogBalanced,
+    materialRatios: { black: blackPct, red: redPct, blue: bluePct },
     massScore,
     stabilityScore,
     agilityScore,

@@ -39,5 +39,8 @@ describe("clientTrialPhysics", () => {
     // Drawn near floor (y=210) must not sink beneath floorY=222
     const finalWideDy = wideRes.frames[wideRes.frames.length - 1]?.dy ?? 999;
     expect(finalWideDy).toBeLessThanOrEqual(10);
+    expect(wideRes.forwardReachPx).toBeGreaterThan(0);
+    expect(wideRes.verdict.length).toBeGreaterThan(0);
+    expect(empty.forwardReachPx).toBe(0);
   });
 });

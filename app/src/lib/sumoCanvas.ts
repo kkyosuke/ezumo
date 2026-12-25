@@ -1,5 +1,5 @@
 import { DRAW_CANVAS_SIZE } from "./inkPhysics";
-import type { InkAnalysis, InkMaterial, InkStroke } from "./types";
+import type { InkAnalysis, InkMaterial, InkStroke, StrokePoint } from "./types";
 
 export const INK_STROKE_COLORS: Readonly<Record<InkMaterial, string>> = {
   black: "#1f1916",
@@ -53,11 +53,17 @@ export function drawStrokesOnContext(
     }
     ctx.stroke();
 
-    // Subtle crisp inner gleam for ice ink and bold rim feel for rubber ink
+    // Subtle crisp inner gleam for ice ink and elastic highlight sheen for rubber ink
     if (stroke.mat === "blue" && lineWidth >= 4) {
       ctx.save();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
-      ctx.lineWidth = Math.max(1.2, lineWidth * 0.25);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+      ctx.lineWidth = Math.max(1.2, lineWidth * 0.26);
+      ctx.stroke();
+      ctx.restore();
+    } else if (stroke.mat === "red" && lineWidth >= 4) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 224, 218, 0.34)";
+      ctx.lineWidth = Math.max(1.1, lineWidth * 0.22);
       ctx.stroke();
       ctx.restore();
     }
@@ -123,6 +129,7 @@ export function drawStudioCanvas(
     readonly showCog: boolean;
     readonly ghostStrokes?: readonly InkStroke[] | null;
     readonly showGhost?: boolean;
+    readonly templatePaths?: readonly (readonly StrokePoint[])[] | null;
     readonly trialPose?: {
       readonly dx: number;
       readonly dy: number;
@@ -195,6 +202,32 @@ export function drawStudioCanvas(
   }
   ctx.restore();
 
+  // Optional tracing template underlay (stays visible even after player begins drawing)
+  if (options.templatePaths && options.templatePaths.length > 0 && !options.trialPose) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(93, 109, 126, 0.34)";
+    ctx.lineWidth = Math.max(2.5, 4 * scale);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.setLineDash([6, 5]);
+    for (const path of options.templatePaths) {
+      if (path.length < 2) continue;
+      ctx.beginPath();
+      for (let i = 0; i < path.length; i += 1) {
+        const pt = path[i]!;
+        const x = pt[0] * scale;
+        const y = pt[1] * scale;
+        if (i === 0) {
+          ctx.moveTo(x, y);
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // Optional opponent ghost silhouette for Yokozuna / Challenge counter-design
   if (options.showGhost && options.ghostStrokes && options.ghostStrokes.length > 0) {
     drawStrokesOnContext(ctx, options.ghostStrokes, {
@@ -225,17 +258,50 @@ export function drawStudioCanvas(
     });
   }
 
-  // Real-time Center of Gravity target (◎)
+  // Real-time Center of Gravity target (◎) + support-base plumb line (green = balanced, vermilion = tippy)
   if (options.showCog && options.analysis.totalLengthPx > 0 && !options.trialPose) {
     const gx = options.analysis.cogX * scale;
     const gy = options.analysis.cogY * scale;
+    const balanced = options.analysis.cogBalanced;
+    const cogColor = balanced ? "#2e7d32" : "#c62828";
+
     ctx.save();
-    ctx.strokeStyle = "#c62828";
-    ctx.lineWidth = 2;
+    // Foot support base highlight bracket on the dohyo line
+    if (options.analysis.footSpan > 0) {
+      const fx1 = options.analysis.footMinX * scale;
+      const fx2 = options.analysis.footMaxX * scale;
+      ctx.strokeStyle = balanced ? "rgba(46, 125, 50, 0.72)" : "rgba(198, 40, 40, 0.72)";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx1, floorY);
+      ctx.lineTo(fx2, floorY);
+      ctx.stroke();
+    }
+
+    // Vertical plumb line from CoG down to floor
+    ctx.strokeStyle = balanced ? "rgba(46, 125, 50, 0.55)" : "rgba(198, 40, 40, 0.65)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(gx, gy + 8);
+    ctx.lineTo(gx, floorY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Floor projection dot
+    ctx.fillStyle = cogColor;
+    ctx.beginPath();
+    ctx.arc(gx, floorY, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // CoG bullseye (◎)
+    ctx.strokeStyle = cogColor;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(gx, gy, 8, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = "#c62828";
+    ctx.fillStyle = cogColor;
     ctx.beginPath();
     ctx.arc(gx, gy, 3, 0, Math.PI * 2);
     ctx.fill();

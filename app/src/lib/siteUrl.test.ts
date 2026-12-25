@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   buildChallengeUrl,
   buildHomeOgImageUrl,
+  buildMatchOgImageUrl,
+  buildMatchUrl,
   buildPublicUrl,
   buildRikishiOgImageUrl,
   buildXShareIntentUrl,
@@ -44,11 +46,17 @@ describe("siteUrl", () => {
     expect(buildChallengeUrl("rikishi_123", "https://ezumo.kyosuke.dev")).toBe(
       "https://ezumo.kyosuke.dev/c/rikishi_123",
     );
+    expect(buildMatchUrl("mt_abc", "https://ezumo.kyosuke.dev")).toBe(
+      "https://ezumo.kyosuke.dev/battle/mt_abc",
+    );
     expect(buildHomeOgImageUrl("https://ezumo.kyosuke.dev")).toBe(
       "https://ezumo.kyosuke.dev/og-home.png",
     );
     expect(buildRikishiOgImageUrl("rikishi_123", "https://ezumo.kyosuke.dev")).toBe(
       "https://ezumo.kyosuke.dev/og/rikishi_123.png",
+    );
+    expect(buildMatchOgImageUrl("mt_abc", "https://ezumo.kyosuke.dev")).toBe(
+      "https://ezumo.kyosuke.dev/og/match/mt_abc.png",
     );
 
     const intent = buildXShareIntentUrl({

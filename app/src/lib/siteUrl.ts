@@ -78,6 +78,11 @@ export function buildChallengeUrl(rikishiId: string, origin?: string): string {
   return buildPublicUrl(`/c/${safeId}`, origin);
 }
 
+export function buildMatchUrl(matchId: string, origin?: string): string {
+  const safeId = encodeURIComponent(matchId.trim());
+  return buildPublicUrl(`/battle/${safeId}`, origin);
+}
+
 export function buildHomeOgImageUrl(origin?: string): string {
   return buildPublicUrl("/og-home.png", origin);
 }
@@ -85,6 +90,11 @@ export function buildHomeOgImageUrl(origin?: string): string {
 export function buildRikishiOgImageUrl(rikishiId: string, origin?: string): string {
   const safeId = encodeURIComponent(rikishiId.trim());
   return buildPublicUrl(`/og/${safeId}.png`, origin);
+}
+
+export function buildMatchOgImageUrl(matchId: string, origin?: string): string {
+  const safeId = encodeURIComponent(matchId.trim());
+  return buildPublicUrl(`/og/match/${safeId}.png`, origin);
 }
 
 /**

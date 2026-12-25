@@ -224,3 +224,42 @@ export function FlipIcon(props: IconProps) {
     </SvgIcon>
   );
 }
+
+export function RedoIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M15 14l5-5-5-5" />
+      <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+    </SvgIcon>
+  );
+}
+
+export function ChartIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4 19h16" />
+      <path d="M7 16v-5" />
+      <path d="M12 16V7" />
+      <path d="M17 16v-8" />
+    </SvgIcon>
+  );
+}
+
+export function SwordsIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M5 19l6-6M19 5l-5 5" />
+      <path d="M14 5h5v5" />
+      <path d="M5 5l14 14" />
+      <path d="M16 19l3-3" />
+    </SvgIcon>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </SvgIcon>
+  );
+}

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChallengeQrDialog } from "@/components/ChallengeQrDialog";
 import {
   BoltIcon,
+  ChartIcon,
   CrownIcon,
   LinkIcon,
   PauseIcon,
@@ -15,8 +16,11 @@ import {
   ReplayIcon,
   ScrollIcon,
   StarIcon,
+  SwordsIcon,
   TaikoIcon,
 } from "@/components/EzumoIcons";
+import { SumoDialog } from "@/components/SumoDialog";
+import { analyzeBattleOutcome } from "@/lib/battleAnalysis";
 import {
   type BattleCallout,
   type BattleOpeningBanner,
@@ -29,10 +33,11 @@ import {
 } from "@/lib/battleStageCanvas";
 import { BRAND_DOWNLOAD_PREFIX, BRAND_HASHTAGS, formatBrandHashtagText } from "@/lib/brand";
 import { triggerBlobDownload } from "@/lib/browserDownload";
+import { triggerSumoHaptic } from "@/lib/haptics";
 import { WEIGHT_CLASS_META } from "@/lib/inkPhysics";
 import { notifyNavigationEnd, notifyNavigationStart } from "@/lib/navigationEvents";
 import { buildSumoShareText, renderResultCardPng } from "@/lib/resultCard";
-import { buildChallengeUrl, buildXShareIntentUrl } from "@/lib/siteUrl";
+import { buildChallengeUrl, buildMatchUrl, buildXShareIntentUrl } from "@/lib/siteUrl";
 import { playSumoSfx } from "@/lib/sumoAudio";
 import { type SumoBgmTrackId, useSumoBgm } from "@/lib/sumoBgm";
 import type { ActionResult, BattlePhase, InkStroke, MatchDetailDto } from "@/lib/types";
@@ -87,6 +92,8 @@ interface InternalCallout {
   maxLife: number;
 }
 
+type ReplaySpeedRate = 0.5 | 1 | 2;
+
 const ZABUTON_COLORS = ["#c9312b", "#d59d29", "#1a5dc9", "#5c3b8c", "#2b231d"] as const;
 const HEAVY_CALLOUTS = ["ドゴォン！", "バチィン！", "ズシャッ！", "どすこい！"] as const;
 const CHEER_CALLOUTS = ["どすこい！", "よいしょ！", "のこった！", "はっけよい！"] as const;
@@ -97,7 +104,6 @@ const SLOWMO_WINDOW_MS = 860;
 const SLOWMO_RATE = 0.32;
 const CUTIN_HOLD_MS = 920;
 const REPLAY_CLIP_MS = 3000;
-const REPLAY_RATE = 0.62;
 const REPLAY_STAMP_HOLD_MS = 1100;
 
 function openXIntentSafely(url: string): boolean {
@@ -161,8 +167,12 @@ export function BattleArena({
     };
   }, [match.east.strokes, match.west.strokes]);
 
+  const insight = useMemo(() => analyzeBattleOutcome(match), [match]);
+
   const [viewMode, setViewMode] = useState<"playing" | "result">("playing");
   const [replayPaused, setReplayPaused] = useState(false);
+  const [replaySpeed, setReplaySpeed] = useState<ReplaySpeedRate>(0.5);
+  const [scrubMs, setScrubMs] = useState(0);
   const [clockSec, setClockSec] = useState("0.0");
   const [activePhase, setActivePhase] = useState<BattlePhase>(1);
   const [cheerCombo, setCheerCombo] = useState(0);
@@ -172,6 +182,7 @@ export function BattleArena({
   const [sharingX, setSharingX] = useState(false);
   const [nextLoading, setNextLoading] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
 
   const bgmTrack: SumoBgmTrackId | null = useMemo(() => {
     if (viewMode === "playing") {
@@ -186,6 +197,9 @@ export function BattleArena({
   // Refs decoupled from React state so mobile URL-bar/orientation resizes never reset playback
   const stageDimsRef = useRef({ width: 320, height: 240 });
   const repaintStaticRef = useRef<(() => void) | null>(null);
+  const repaintAtMsRef = useRef<((targetMs: number) => void) | null>(null);
+  const replaySpeedRef = useRef<ReplaySpeedRate>(0.5);
+  const scrubMsRef = useRef(0);
   const particlesRef = useRef<InternalParticle[]>([]);
   const shockwavesRef = useRef<InternalShockwave[]>([]);
   const calloutsRef = useRef<InternalCallout[]>([]);
@@ -215,6 +229,7 @@ export function BattleArena({
     () => buildChallengeUrl(match.east.id, siteOrigin),
     [match.east.id, siteOrigin],
   );
+  const matchUrl = useMemo(() => buildMatchUrl(match.id, siteOrigin), [match.id, siteOrigin]);
   const shareText = useMemo(() => buildSumoShareText(match), [match]);
   const xIntentUrl = useMemo(
     () =>
@@ -328,6 +343,9 @@ export function BattleArena({
       const heavy = impact >= 0.68;
       if (allowAudio && now - lastClashAudioMsRef.current >= 210) {
         lastClashAudioMsRef.current = now;
+        if (heavy) {
+          triggerSumoHaptic("heavyClash");
+        }
         if (inkTraits.hasRed && heavy) {
           playSumoSfx("rubberBoing");
         } else if (inkTraits.hasBlue && !heavy && Math.random() < 0.5) {
@@ -628,6 +646,8 @@ export function BattleArena({
       if (tenthBucket !== clockBucketRef.current) {
         clockBucketRef.current = tenthBucket;
         setClockSec((interp.tMs / 1000).toFixed(1));
+        scrubMsRef.current = Math.round(interp.tMs);
+        setScrubMs(Math.round(interp.tMs));
       }
       if (interp.phase !== phaseRef.current) {
         phaseRef.current = interp.phase;
@@ -636,22 +656,41 @@ export function BattleArena({
       return interp;
     };
 
-    // Static final render when S6 replay is paused
+    repaintAtMsRef.current = (targetMs: number) => {
+      const clamped = Math.max(0, Math.min(endMs, targetMs));
+      scrubMsRef.current = clamped;
+      clockBucketRef.current = Math.floor(clamped / 100);
+      setClockSec((clamped / 1000).toFixed(1));
+      setScrubMs(Math.round(clamped));
+      const showStamp = clamped >= endMs - 40 ? { progress: 1 } : null;
+      drawFrame(clamped, showStamp, null, 0, false);
+    };
+
+    // Static render when S6 replay is paused (preserves current scrubbed frame)
     if (viewMode === "result" && replayPaused) {
       const paintStatic = () => {
-        drawFrame(endMs, { progress: 1 }, null, 0, false);
+        const atMs = Math.max(0, Math.min(endMs, scrubMsRef.current));
+        const showStamp = atMs >= endMs - 40 ? { progress: 1 } : null;
+        drawFrame(atMs, showStamp, null, 0, false);
       };
       repaintStaticRef.current = paintStatic;
       paintStatic();
       return () => {
         repaintStaticRef.current = null;
+        repaintAtMsRef.current = null;
       };
     }
 
     repaintStaticRef.current = null;
     let rafId: number | null = null;
     let lastNow = performance.now();
-    let simMs = viewMode === "playing" ? 0 : Math.max(0, endMs - REPLAY_CLIP_MS);
+    const defaultReplayStart = Math.max(0, endMs - REPLAY_CLIP_MS);
+    let simMs =
+      viewMode === "playing"
+        ? 0
+        : scrubMsRef.current > 0 && scrubMsRef.current < endMs - 40
+          ? scrubMsRef.current
+          : defaultReplayStart;
     let introElapsedMs = viewMode === "playing" && !reducedMotion ? 0 : INTRO_NOKOTTA_MS;
     let nokottaPlayed = introElapsedMs >= INTRO_HAKKEYOI_MS;
     let cutinElapsedMs = 0;
@@ -699,6 +738,7 @@ export function BattleArena({
           if (!nokottaPlayed) {
             nokottaPlayed = true;
             playSumoSfx("taiko");
+            triggerSumoHaptic("nokotta");
             flashAlphaRef.current = 0.2;
             speedLinesRef.current = 0.28;
           }
@@ -741,6 +781,7 @@ export function BattleArena({
             cutinPlayedRef.current = true;
             playSumoSfx("taiko");
             playSumoSfx("crowdRoar");
+            triggerSumoHaptic(match.isKinboshi ? "kinboshi" : "finish");
             if (match.isKinboshi) {
               playSumoSfx("kinboshi");
               if (!reducedMotion) {
@@ -764,6 +805,8 @@ export function BattleArena({
           const progress = Math.min(1, cutinElapsedMs / 420);
           drawFrame(endMs, { progress }, null, dtSec, false);
           if (cutinElapsedMs >= CUTIN_HOLD_MS) {
+            scrubMsRef.current = endMs;
+            setScrubMs(endMs);
             // Respect prefers-reduced-motion by starting S6 replay paused (user can opt in via 再生)
             if (reducedMotion) {
               setReplayPaused(true);
@@ -773,11 +816,11 @@ export function BattleArena({
           }
         }
       } else {
-        // S6 looping 3-second slow-motion finish highlight
+        // S6 looping highlight at user-selected speed (0.5x / 1x / 2x)
         const clipStart = Math.max(0, endMs - REPLAY_CLIP_MS);
         if (simMs < endMs) {
           const inSlowmo = !reducedMotion && endMs - simMs <= SLOWMO_WINDOW_MS;
-          simMs = Math.min(endMs, simMs + rawDtMs * REPLAY_RATE);
+          simMs = Math.min(endMs, simMs + rawDtMs * replaySpeedRef.current);
           const interp = drawFrame(simMs, null, null, dtSec, inSlowmo);
           if (interp.impact > 0.55) {
             const cx = (interp.eastX + interp.westX) / 2;
@@ -824,14 +867,16 @@ export function BattleArena({
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
+      repaintAtMsRef.current = null;
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
       }
     };
   }, [match, endMs, viewMode, replayPaused, inkTraits, spawnZabutonShower]);
 
-  const handleCheer = () => {
+  const handleCheer = useCallback(() => {
     playSumoSfx("tonton");
+    triggerSumoHaptic("tap");
     setCheerCombo((c) => c + 1);
     if (prefersReducedMotion()) {
       announceStatus("どすこい！力士に応援が届きました");
@@ -857,15 +902,63 @@ export function BattleArena({
         maxLife: 0.65,
       },
     ];
-  };
+  }, [announceStatus, match.replay, spawnZabutonShower]);
+
+  // PC keyboard shortcut: Space to cheer during S5 or pause/resume replay in S6
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || qrOpen || analysisOpen) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "BUTTON" ||
+          target.tagName === "A" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (viewMode === "playing") {
+        handleCheer();
+      } else {
+        setReplayPaused((p) => !p);
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [viewMode, qrOpen, analysisOpen, handleCheer]);
 
   const handleSkipToResult = () => {
     playSumoSfx(match.isKinboshi ? "kinboshi" : match.winnerSide === "east" ? "win" : "lose");
+    scrubMsRef.current = endMs;
+    setScrubMs(endMs);
     setClockSec((endMs / 1000).toFixed(1));
     if (prefersReducedMotion()) {
       setReplayPaused(true);
     }
     setViewMode("result");
+  };
+
+  const handleCycleReplaySpeed = () => {
+    const next: ReplaySpeedRate = replaySpeed === 0.5 ? 1 : replaySpeed === 1 ? 2 : 0.5;
+    replaySpeedRef.current = next;
+    setReplaySpeed(next);
+    playSumoSfx("tick");
+  };
+
+  const handleScrubChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const nextMs = Number(event.target.value);
+    if (!Number.isFinite(nextMs)) {
+      return;
+    }
+    scrubMsRef.current = nextMs;
+    setScrubMs(nextMs);
+    setReplayPaused(true);
+    repaintAtMsRef.current?.(nextMs);
   };
 
   const handleReplayFull = () => {
@@ -884,6 +977,8 @@ export function BattleArena({
     cameraFocusYRef.current = match.replay.stageHeight / 2;
     clockBucketRef.current = -1;
     phaseRef.current = 1;
+    scrubMsRef.current = 0;
+    setScrubMs(0);
     setClockSec("0.0");
     setActivePhase(1);
     setStatusMsg(null);
@@ -981,6 +1076,16 @@ export function BattleArena({
     }
   };
 
+  const handleCopyMatchUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(matchUrl);
+      playSumoSfx("tick");
+      announceStatus("取組リプレイURLをコピーしました！面白い決着をシェアしよう");
+    } catch {
+      announceStatus(`取組URL: ${matchUrl}`);
+    }
+  };
+
   const handleNextStreak = async () => {
     if (nextLoading || !canContinueStreak || !pageToken) {
       return;
@@ -1011,6 +1116,7 @@ export function BattleArena({
   };
 
   const eastWon = match.winnerSide === "east";
+  const isSparring = match.mode === "sparring";
   const classLabel = WEIGHT_CLASS_META[match.weightClass].label;
   const isSimultaneousRunnerUp =
     match.mode === "yokozuna" && eastWon && !match.isKinboshi && Boolean(match.west.firstDefeat);
@@ -1083,21 +1189,56 @@ export function BattleArena({
           aria-label={`${match.east.name} 対 ${match.west.name} の取組土俵`}
         />
         {viewMode === "result" ? (
-          <div className={styles.stageOverlayTop}>
-            <button
-              type="button"
-              className={styles.stageBtn}
-              onClick={() => setReplayPaused((p) => !p)}
-              aria-pressed={replayPaused}
-            >
-              {replayPaused ? <PlayIcon size={12} /> : <PauseIcon size={13} />}
-              <span>{replayPaused ? "再生" : "停止"}</span>
-            </button>
-            <button type="button" className={styles.stageBtn} onClick={handleReplayFull}>
-              <ReplayIcon size={13} />
-              <span>最初から</span>
-            </button>
-          </div>
+          <>
+            <div className={styles.stageOverlayTopLeft}>
+              <button
+                type="button"
+                className={styles.stageBtn}
+                onClick={() => setAnalysisOpen(true)}
+                data-testid="battle-analysis-btn"
+              >
+                <ChartIcon size={13} />
+                <span>分析</span>
+              </button>
+            </div>
+            <div className={styles.stageOverlayTop}>
+              <button
+                type="button"
+                className={styles.stageBtn}
+                onClick={handleCycleReplaySpeed}
+                aria-label={`リプレイ速度 ${replaySpeed}倍速`}
+                data-testid="replay-speed-btn"
+              >
+                {replaySpeed}x
+              </button>
+              <button
+                type="button"
+                className={styles.stageBtn}
+                onClick={() => setReplayPaused((p) => !p)}
+                aria-pressed={replayPaused}
+              >
+                {replayPaused ? <PlayIcon size={12} /> : <PauseIcon size={13} />}
+                <span>{replayPaused ? "再生" : "停止"}</span>
+              </button>
+              <button type="button" className={styles.stageBtn} onClick={handleReplayFull}>
+                <ReplayIcon size={13} />
+                <span>最初から</span>
+              </button>
+            </div>
+            <div className={styles.scrubberBar}>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(100, endMs)}
+                step={33}
+                value={Math.min(endMs, scrubMs)}
+                onChange={handleScrubChange}
+                className={styles.scrubberInput}
+                aria-label="リプレイ再生位置"
+                data-testid="replay-scrubber"
+              />
+            </div>
+          </>
         ) : null}
         {statusMsg ? (
           <output className={styles.toastBar} aria-live="polite" data-testid="battle-status-toast">
@@ -1148,6 +1289,11 @@ export function BattleArena({
                 <StarIcon size={13} />
                 <span>大金星級勝利（タッチの差で2着）</span>
               </span>
+            ) : isSparring ? (
+              <span className={`${styles.outcomeBadge} ${styles.outcomeBadgeSparring}`}>
+                <SwordsIcon size={13} />
+                <span>部屋内スパーリング（戦績反映なし）</span>
+              </span>
             ) : null}
 
             <h1
@@ -1157,13 +1303,17 @@ export function BattleArena({
               {match.isKinboshi
                 ? `金星獲得！${match.east.name} 新横綱！`
                 : eastWon
-                  ? `東・${match.east.name} の勝ち！${match.east.currentStreak > 1 ? `（${match.east.currentStreak}連勝）` : ""}`
+                  ? `東・${match.east.name} の勝ち！${!isSparring && match.east.currentStreak > 1 ? `（${match.east.currentStreak}連勝）` : ""}`
                   : `西・${match.west.name} の勝ち！`}
             </h1>
 
             <p className={styles.kimariteLine}>
               {classLabel} · 決まり手「{match.kimarite}」（{(match.durationMs / 1000).toFixed(1)}
               秒）
+            </p>
+
+            <p className={styles.insightLine} data-testid="battle-insight-line">
+              {insight.headline}
             </p>
 
             {isSimultaneousRunnerUp && firstDefeatWinner ? (
@@ -1214,7 +1364,22 @@ export function BattleArena({
             </button>
           </div>
 
-          {isSimultaneousRunnerUp && firstDefeatWinner ? (
+          {isSparring ? (
+            <Link
+              href="/my-beya"
+              prefetch={false}
+              className={styles.primaryCta}
+              data-testid="sparring-return-cta"
+            >
+              <span className={styles.primaryCtaRow}>
+                <SwordsIcon size={18} />
+                <span>マイ部屋へ戻る</span>
+              </span>
+              <span className={styles.primaryCtaSub}>
+                別の組み合わせでスパーリングや改良を試そう
+              </span>
+            </Link>
+          ) : isSimultaneousRunnerUp && firstDefeatWinner ? (
             <Link
               href={`/draw?mode=yokozuna&class=${match.weightClass}`}
               prefetch={false}
@@ -1281,10 +1446,19 @@ export function BattleArena({
             </Link>
           )}
 
-          <div className={styles.subRow}>
+          <div className={styles.subRow3}>
+            <button
+              type="button"
+              className={styles.subLink}
+              onClick={handleCopyMatchUrl}
+              data-testid="copy-match-url-btn"
+            >
+              <LinkIcon size={14} />
+              <span>試合URL</span>
+            </button>
             <Link href="/draw?mode=streak" prefetch={false} className={styles.subLink}>
               <PencilIcon size={14} />
-              <span>新しい力士を描く</span>
+              <span>新しく描く</span>
             </Link>
             <Link
               href={`/yokozuna?class=${match.weightClass}`}
@@ -1292,9 +1466,72 @@ export function BattleArena({
               className={styles.subLink}
             >
               <ScrollIcon size={14} />
-              <span>横綱・番付へ</span>
+              <span>横綱・番付</span>
             </Link>
           </div>
+
+          <SumoDialog
+            open={analysisOpen}
+            title="取組分析・物理スペック比較"
+            onClose={() => setAnalysisOpen(false)}
+          >
+            <div className={styles.analysisBox} data-testid="battle-analysis-body">
+              <p className={styles.analysisHeadline}>{insight.headline}</p>
+              <p className={styles.analysisTip}>次の一手ヒント：{insight.nextTip}</p>
+
+              <div className={styles.specCompareGrid}>
+                <div className={styles.specCol}>
+                  <span className={styles.sideTagEast}>東 · {match.east.name}</span>
+                  <div className={styles.specLine}>
+                    <span>重さ</span>
+                    <strong>{match.east.massScore}</strong>
+                  </div>
+                  <div className={styles.specLine}>
+                    <span>安定性</span>
+                    <strong>{match.east.stabilityScore}</strong>
+                  </div>
+                  <div className={styles.specLine}>
+                    <span>機敏さ</span>
+                    <strong>{match.east.agilityScore}</strong>
+                  </div>
+                  <div className={styles.specInkMeta}>
+                    黒{insight.eastAnalysis.materialRatios.black}% · 赤
+                    {insight.eastAnalysis.materialRatios.red}% · 青
+                    {insight.eastAnalysis.materialRatios.blue}%
+                  </div>
+                </div>
+                <div className={styles.specCol}>
+                  <span className={styles.sideTagWest}>西 · {match.west.name}</span>
+                  <div className={styles.specLine}>
+                    <span>重さ</span>
+                    <strong>{match.west.massScore}</strong>
+                  </div>
+                  <div className={styles.specLine}>
+                    <span>安定性</span>
+                    <strong>{match.west.stabilityScore}</strong>
+                  </div>
+                  <div className={styles.specLine}>
+                    <span>機敏さ</span>
+                    <strong>{match.west.agilityScore}</strong>
+                  </div>
+                  <div className={styles.specInkMeta}>
+                    黒{insight.westAnalysis.materialRatios.black}% · 赤
+                    {insight.westAnalysis.materialRatios.red}% · 青
+                    {insight.westAnalysis.materialRatios.blue}%
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className={styles.analysisShareBtn}
+                onClick={handleCopyMatchUrl}
+              >
+                <LinkIcon size={14} />
+                <span>この取組のリプレイURLをコピー</span>
+              </button>
+            </div>
+          </SumoDialog>
 
           <ChallengeQrDialog
             open={qrOpen}

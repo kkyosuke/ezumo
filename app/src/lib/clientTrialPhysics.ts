@@ -16,17 +16,18 @@ export interface TrialDropFrame {
 export interface TrialDropResult {
   readonly frames: readonly TrialDropFrame[];
   readonly maxTiltDeg: number;
+  readonly forwardReachPx: number;
   readonly verdict: string;
 }
 
 /**
- * Runs a lightweight 1.5-second local Matter.js balance drop in the drawing studio (S3)
- * so players can test whether their drawn shape stands firm or tips over before entering battle.
+ * Runs a lightweight 1.5-second local Matter.js balance + forward lunge drop in S3 Draw Studio
+ * so players can verify stance stability and forward drive toward 正面 (right) before battling.
  */
 export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResult {
   const normalized = normalizeAndValidateStrokes(strokes, { maxInkPercent: MAX_INK_PERCENT });
   if (!normalized.ok) {
-    return { frames: [], maxTiltDeg: 0, verdict: "まず線を描いてみよう" };
+    return { frames: [], maxTiltDeg: 0, forwardReachPx: 0, verdict: "まず線を描いてみよう" };
   }
 
   const engine = Matter.Engine.create({
@@ -68,7 +69,7 @@ export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResu
   }
 
   if (parts.length === 0) {
-    return { frames: [], maxTiltDeg: 0, verdict: "もう少し描いてみよう" };
+    return { frames: [], maxTiltDeg: 0, forwardReachPx: 0, verdict: "もう少し描いてみよう" };
   }
 
   const compound = Matter.Body.create({
@@ -85,7 +86,7 @@ export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResu
   const startOffsetY = Math.min(0, floorY - 14 - compound.bounds.max.y);
   Matter.Body.translate(compound, { x: 0, y: startOffsetY });
 
-  const floor = Matter.Bodies.rectangle(120, floorY + 12, 320, 24, {
+  const floor = Matter.Bodies.rectangle(120, floorY + 12, 360, 24, {
     isStatic: true,
     friction: 0.65,
   });
@@ -94,13 +95,20 @@ export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResu
 
   const frames: TrialDropFrame[] = [];
   let maxTiltRad = 0;
+  let maxForwardDx = 0;
 
   for (let step = 0; step < 90; step += 1) {
-    if (step === 35 || step === 60) {
-      // Gentle paper-sumo tap to reveal top-heavy wobble
+    if (step === 32) {
+      // Rightward tachiai lunge test toward 正面 (right)
       Matter.Body.applyForce(compound, compound.position, {
-        x: (step === 35 ? 1 : -1) * 0.004 * compound.mass,
-        y: -0.005 * compound.mass,
+        x: 0.0062 * compound.mass,
+        y: -0.0048 * compound.mass,
+      });
+    } else if (step === 58) {
+      // Counter bump from opponent direction to expose top-heavy wobble
+      Matter.Body.applyForce(compound, compound.position, {
+        x: -0.0044 * compound.mass,
+        y: -0.0045 * compound.mass,
       });
     }
     Matter.Engine.update(engine, 1000 / 60);
@@ -108,8 +116,12 @@ export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResu
     if (tilt > maxTiltRad) {
       maxTiltRad = tilt;
     }
+    const dx = Math.round((compound.position.x - initialX) * 10) / 10;
+    if (dx > maxForwardDx) {
+      maxForwardDx = dx;
+    }
     frames.push({
-      dx: Math.round((compound.position.x - initialX) * 10) / 10,
+      dx,
       dy: Math.round((compound.position.y - initialY) * 10) / 10,
       angle: Math.round(compound.angle * 1000) / 1000,
     });
@@ -119,12 +131,16 @@ export function runClientTrialDrop(strokes: readonly InkStroke[]): TrialDropResu
   Matter.Engine.clear(engine);
 
   const maxTiltDeg = Math.round((maxTiltRad * 180) / Math.PI);
+  const forwardReachPx = Math.round(maxForwardDx);
+  const hasBlueGlide = normalized.analysis.materialRatios.blue >= 30 && forwardReachPx >= 14;
   const verdict =
     maxTiltDeg < 22
-      ? "どっしり安定！このまま出陣OK"
+      ? hasBlueGlide
+        ? `青氷の滑走◎＆安定！（傾き${maxTiltDeg}°）このまま出陣OK`
+        : `どっしり安定＆前進力◎（傾き${maxTiltDeg}°）このまま出陣OK`
       : maxTiltDeg < 55
-        ? "少し揺れるが粘り強い形！"
-        : "転びやすい！足元を広げると安定";
+        ? `少し揺れるが粘り強い形！（傾き${maxTiltDeg}°）`
+        : `転びやすい！（傾き${maxTiltDeg}°）足元を広げて重心を低くしよう`;
 
-  return { frames, maxTiltDeg, verdict };
+  return { frames, maxTiltDeg, forwardReachPx, verdict };
 }

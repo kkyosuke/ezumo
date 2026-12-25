@@ -1,5 +1,7 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { isKimarite } from "@/lib/battleAnalysis";
+import { evaluateDailyChallenge, getJstDayStartUtcMs } from "@/lib/dailyChallenge";
 import {
   analyzeStrokes,
   getWeightClassMaxInkPercent,
@@ -19,6 +21,7 @@ import type {
   MatchReplayData,
   MatchSide,
   MyBeyaDto,
+  PlayerBattleLogEntryDto,
   RikishiPublicDto,
   WeightClass,
 } from "@/lib/types";
@@ -26,7 +29,7 @@ import type { AppDatabase } from "../db";
 import { matches, rikishi, yokozunaHistory } from "../db/schema/sumo";
 import { randomHexBytes } from "../env";
 import { simulateSumoMatch } from "./engine";
-import { computeWinRate, evaluateMatchProgression } from "./rules";
+import { computeWinRate, evaluateMatchProgression, selectTieredOpponentIndex } from "./rules";
 
 type RikishiRow = typeof rikishi.$inferSelect;
 type MatchRow = typeof matches.$inferSelect;
@@ -345,6 +348,7 @@ export async function getMatchViewContext(
 
   let canContinueStreak = Boolean(
     viewerUserId &&
+    row.mode !== "sparring" &&
     row.winnerSide === "east" &&
     row.challengerUserId === viewerUserId &&
     eastRow.userId === viewerUserId &&
@@ -355,7 +359,7 @@ export async function getMatchViewContext(
     const latestRows = await db
       .select({ id: matches.id })
       .from(matches)
-      .where(eq(matches.challengerId, row.challengerId))
+      .where(and(eq(matches.challengerId, row.challengerId), ne(matches.mode, "sparring")))
       .orderBy(desc(matches.createdAt), desc(matches.id))
       .limit(1);
     canContinueStreak = latestRows[0]?.id === row.id;
@@ -389,12 +393,19 @@ export async function getMatchById(
   return ctx ? ctx.match : null;
 }
 
+function computeStrengthRank(row: RikishiRow): number {
+  return (
+    (row.isYokozuna ? 1_000_000 : 0) + row.bestStreak * 100 + computeWinRate(row.wins, row.losses)
+  );
+}
+
 async function resolveDefender(options: {
   readonly db: AppDatabase;
   readonly mode: MatchMode;
   readonly weightClass: WeightClass;
   readonly challengerId: string;
   readonly challengerUserId: string | null;
+  readonly challengerStreak?: number;
   readonly targetRikishiId?: string | null;
   readonly excludeRikishiId?: string | null;
   readonly seed: number;
@@ -428,12 +439,31 @@ async function resolveDefender(options: {
     }
   }
 
-  const candidates = await db
-    .select()
-    .from(rikishi)
-    .where(and(eq(rikishi.weightClass, weightClass), ne(rikishi.id, challengerId)))
-    .orderBy(desc(rikishi.updatedAt))
-    .limit(30);
+  const [yokoCandidates, recentCandidates] = await Promise.all([
+    db
+      .select()
+      .from(rikishi)
+      .where(
+        and(
+          eq(rikishi.weightClass, weightClass),
+          eq(rikishi.isYokozuna, true),
+          ne(rikishi.id, challengerId),
+        ),
+      )
+      .limit(1),
+    db
+      .select()
+      .from(rikishi)
+      .where(and(eq(rikishi.weightClass, weightClass), ne(rikishi.id, challengerId)))
+      .orderBy(desc(rikishi.bestStreak), desc(rikishi.updatedAt))
+      .limit(40),
+  ]);
+
+  const dedupedMap = new Map<string, RikishiRow>();
+  for (const row of [...yokoCandidates, ...recentCandidates]) {
+    dedupedMap.set(row.id, row);
+  }
+  const candidates = Array.from(dedupedMap.values());
 
   if (candidates.length === 0) {
     throw new SumoServiceError("対戦可能な力士が見つかりません", 500);
@@ -446,8 +476,19 @@ async function resolveDefender(options: {
   );
   const pool =
     preferred.length > 0 ? preferred : candidates.filter((c) => c.id !== options.excludeRikishiId);
-  const finalPool = pool.length > 0 ? pool : candidates;
-  return finalPool[Math.abs(options.seed) % finalPool.length]!;
+  const finalPool = (pool.length > 0 ? pool : candidates).toSorted((a, b) => {
+    const diff = computeStrengthRank(a) - computeStrengthRank(b);
+    return diff !== 0 ? diff : a.id.localeCompare(b.id);
+  });
+
+  const yokoIdx = finalPool.findIndex((c) => c.isYokozuna);
+  const pickedIdx = selectTieredOpponentIndex({
+    poolLength: finalPool.length,
+    streak: options.challengerStreak ?? 0,
+    seed: options.seed,
+    yokozunaIndex: yokoIdx >= 0 ? yokoIdx : null,
+  });
+  return finalPool[pickedIdx]!;
 }
 
 async function resolveTargetMaxInkCap(
@@ -576,6 +617,9 @@ export async function enterAndBattle(
   db: AppDatabase,
   input: EnterAndBattleInput,
 ): Promise<MatchDetailDto> {
+  if (input.mode === "sparring") {
+    throw new SumoServiceError("スパーリングはマイ部屋から開始してください", 400);
+  }
   await ensureNpcSeeded(db, input.now);
   const now = input.now ?? new Date();
   const seed = input.seed ?? randomMatchSeed();
@@ -606,6 +650,7 @@ export async function enterAndBattle(
     weightClass: battleClass,
     challengerId,
     challengerUserId: input.userId,
+    challengerStreak: 0,
     targetRikishiId: input.targetRikishiId,
     seed,
   });
@@ -772,11 +817,15 @@ export async function nextStreakBattle(
 
   if (input.currentMatchId) {
     const prevMatchRows = await db
-      .select({ challengerId: matches.challengerId })
+      .select({ challengerId: matches.challengerId, mode: matches.mode })
       .from(matches)
       .where(eq(matches.id, input.currentMatchId))
       .limit(1);
-    if (!prevMatchRows[0] || prevMatchRows[0].challengerId !== challenger.id) {
+    if (
+      !prevMatchRows[0] ||
+      prevMatchRows[0].challengerId !== challenger.id ||
+      prevMatchRows[0].mode === "sparring"
+    ) {
       throw new SumoServiceError("取組ページと力士が一致しません", 403);
     }
   }
@@ -788,6 +837,7 @@ export async function nextStreakBattle(
     weightClass: battleClass,
     challengerId: challenger.id,
     challengerUserId: input.userId,
+    challengerStreak: challenger.currentStreak,
     excludeRikishiId: input.lastOpponentId,
     seed,
   });
@@ -951,6 +1001,84 @@ export async function nextStreakBattle(
   return saved;
 }
 
+export interface RunSparringBattleInput {
+  readonly userId: string;
+  readonly eastRikishiId: string;
+  readonly westRikishiId: string;
+  readonly seed?: number;
+  readonly now?: Date;
+}
+
+/**
+ * Runs a server-authoritative self-sparring bout between two rikishi owned by the same player.
+ * Persists a shareable replay under `mode: "sparring"` without altering official records or ranks.
+ */
+export async function runSparringBattle(
+  db: AppDatabase,
+  input: RunSparringBattleInput,
+): Promise<MatchDetailDto> {
+  if (!input.userId) {
+    throw new SumoServiceError("部屋内スパーリングには自分の力士が必要です", 403);
+  }
+  const now = input.now ?? new Date();
+  const seed = input.seed ?? randomMatchSeed();
+
+  const idsToFetch =
+    input.eastRikishiId === input.westRikishiId
+      ? [input.eastRikishiId]
+      : [input.eastRikishiId, input.westRikishiId];
+  const rows = await db
+    .select()
+    .from(rikishi)
+    .where(
+      and(
+        inArray(rikishi.id, idsToFetch),
+        eq(rikishi.userId, input.userId),
+        eq(rikishi.isNpc, false),
+      ),
+    );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const east = byId.get(input.eastRikishiId);
+  const west = byId.get(input.westRikishiId);
+  if (!east || !west) {
+    throw new SumoServiceError("自分が所有する力士のみスパーリングできます", 403);
+  }
+
+  const sim = simulateSumoMatch({
+    eastStrokes: parseStoredStrokes(east.strokesJson),
+    eastInkPercent: east.inkAmount / 10,
+    westStrokes: parseStoredStrokes(west.strokesJson),
+    westInkPercent: west.inkAmount / 10,
+    seed,
+  });
+
+  const matchId = generateId("mt");
+  const battleClass = isWeightClass(east.weightClass) ? east.weightClass : "mid";
+
+  await db.insert(matches).values({
+    id: matchId,
+    mode: "sparring",
+    weightClass: battleClass,
+    challengerId: east.id,
+    defenderId: west.id,
+    challengerUserId: input.userId,
+    defenderUserId: input.userId,
+    winnerSide: sim.winnerSide,
+    kimarite: sim.kimarite,
+    durationMs: sim.durationMs,
+    seed,
+    isKinboshi: false,
+    replayJson: JSON.stringify(sim.replay),
+    createdAt: now,
+  });
+
+  const saved = await getMatchById(db, matchId);
+  if (!saved) {
+    throw new SumoServiceError("スパーリング結果の保存確認に失敗しました", 500);
+  }
+  return saved;
+}
+
 function toDefenseLogEntries(
   matchRows: readonly MatchRow[],
   rikishiById: ReadonlyMap<string, RikishiRow>,
@@ -972,29 +1100,73 @@ function toDefenseLogEntries(
   });
 }
 
+function toPlayerBattleLogEntries(
+  matchRows: readonly MatchRow[],
+  rikishiById: ReadonlyMap<string, RikishiRow>,
+): PlayerBattleLogEntryDto[] {
+  return matchRows.map((m) => {
+    const east = rikishiById.get(m.challengerId);
+    const west = rikishiById.get(m.defenderId);
+    return {
+      matchId: m.id,
+      mode: m.mode as MatchMode,
+      weightClass: isWeightClass(m.weightClass) ? m.weightClass : "mid",
+      eastName: east?.name ?? "東の力士",
+      westName: west?.name ?? "西の力士",
+      won: m.winnerSide === "east",
+      kimarite: m.kimarite as Kimarite,
+      isKinboshi: m.isKinboshi,
+      durationMs: m.durationMs,
+      createdAtMs: m.createdAt.getTime(),
+    };
+  });
+}
+
+export function createEmptyMyBeya(
+  googleLinkEnabled: boolean,
+  nowMs: number = Date.now(),
+): MyBeyaDto {
+  return {
+    authenticated: false,
+    isAnonymous: true,
+    googleLinkEnabled,
+    unreadDefenses: 0,
+    totalDefenseWins: 0,
+    totalDefenseLosses: 0,
+    myRikishi: [],
+    defenseLogs: [],
+    earnedKinboshi: [],
+    recentBattles: [],
+    kimariteDex: [],
+    dailyChallenge: evaluateDailyChallenge(nowMs, []),
+  };
+}
+
 export async function getMyBeya(
   db: AppDatabase,
   options: {
     readonly userId: string | null;
     readonly isAnonymous: boolean;
     readonly googleLinkEnabled: boolean;
+    readonly nowMs?: number;
   },
 ): Promise<MyBeyaDto> {
+  const nowMs = options.nowMs ?? Date.now();
   if (!options.userId) {
-    return {
-      authenticated: false,
-      isAnonymous: true,
-      googleLinkEnabled: options.googleLinkEnabled,
-      unreadDefenses: 0,
-      totalDefenseWins: 0,
-      totalDefenseLosses: 0,
-      myRikishi: [],
-      defenseLogs: [],
-      earnedKinboshi: [],
-    };
+    return createEmptyMyBeya(options.googleLinkEnabled, nowMs);
   }
 
-  const [myRows, aggRows, defMatchRows, kinboshiMatchRows] = await Promise.all([
+  const jstDayStart = new Date(getJstDayStartUtcMs(nowMs));
+
+  const [
+    myRows,
+    aggRows,
+    defMatchRows,
+    kinboshiMatchRows,
+    recentBattleRows,
+    wonKimariteRows,
+    todayMatchRows,
+  ] = await Promise.all([
     db
       .select()
       .from(rikishi)
@@ -1012,7 +1184,7 @@ export async function getMyBeya(
     db
       .select()
       .from(matches)
-      .where(eq(matches.defenderUserId, options.userId))
+      .where(and(eq(matches.defenderUserId, options.userId), ne(matches.mode, "sparring")))
       .orderBy(desc(matches.createdAt))
       .limit(20),
     db
@@ -1021,12 +1193,50 @@ export async function getMyBeya(
       .where(and(eq(matches.challengerUserId, options.userId), eq(matches.isKinboshi, true)))
       .orderBy(desc(matches.createdAt))
       .limit(20),
+    db
+      .select()
+      .from(matches)
+      .where(eq(matches.challengerUserId, options.userId))
+      .orderBy(desc(matches.createdAt))
+      .limit(20),
+    db
+      .selectDistinct({ kimarite: matches.kimarite })
+      .from(matches)
+      .where(
+        and(
+          ne(matches.mode, "sparring"),
+          or(
+            and(eq(matches.challengerUserId, options.userId), eq(matches.winnerSide, "east")),
+            and(eq(matches.defenderUserId, options.userId), eq(matches.winnerSide, "west")),
+          ),
+        ),
+      ),
+    db
+      .select({
+        mode: matches.mode,
+        weightClass: matches.weightClass,
+        winnerSide: matches.winnerSide,
+        durationMs: matches.durationMs,
+        challengerId: matches.challengerId,
+      })
+      .from(matches)
+      .where(
+        and(
+          eq(matches.challengerUserId, options.userId),
+          ne(matches.mode, "sparring"),
+          gte(matches.createdAt, jstDayStart),
+        ),
+      )
+      .limit(50),
   ]);
 
   const relatedIds = new Set<string>();
-  for (const m of [...defMatchRows, ...kinboshiMatchRows]) {
+  for (const m of [...defMatchRows, ...kinboshiMatchRows, ...recentBattleRows]) {
     relatedIds.add(m.challengerId);
     relatedIds.add(m.defenderId);
+  }
+  for (const m of todayMatchRows) {
+    relatedIds.add(m.challengerId);
   }
   const rikishiById = new Map<string, RikishiRow>();
   for (const r of myRows) {
@@ -1041,6 +1251,25 @@ export async function getMyBeya(
     }
   }
 
+  const kimariteDex = wonKimariteRows
+    .map((r) => r.kimarite)
+    .filter((k): k is Kimarite => isKimarite(k));
+
+  const dailyChallenge = evaluateDailyChallenge(
+    nowMs,
+    todayMatchRows.map((m) => {
+      const fighter = rikishiById.get(m.challengerId);
+      return {
+        mode: m.mode as MatchMode,
+        weightClass: isWeightClass(m.weightClass) ? m.weightClass : "mid",
+        won: m.winnerSide === "east",
+        durationMs: m.durationMs,
+        eastStrokes: fighter ? parseStoredStrokes(fighter.strokesJson) : [],
+        eastBestStreak: fighter?.bestStreak ?? 0,
+      };
+    }),
+  );
+
   const agg = aggRows[0];
   return {
     authenticated: true,
@@ -1052,6 +1281,9 @@ export async function getMyBeya(
     myRikishi: myRows.map(toRikishiDto),
     defenseLogs: toDefenseLogEntries(defMatchRows, rikishiById),
     earnedKinboshi: toDefenseLogEntries(kinboshiMatchRows, rikishiById),
+    recentBattles: toPlayerBattleLogEntries(recentBattleRows, rikishiById),
+    kimariteDex,
+    dailyChallenge,
   };
 }
 

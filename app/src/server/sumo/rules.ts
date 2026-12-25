@@ -31,12 +31,16 @@ export function classifyRingOutKimarite(options: {
   readonly hadContact: boolean;
   readonly phase: BattlePhase;
   readonly loserSpeed: number;
+  readonly fromBehind?: boolean;
 }): Kimarite {
   if (!options.hadContact) {
     return "勇み足";
   }
   if (options.phase === 3) {
     return "うっちゃり";
+  }
+  if (options.fromBehind) {
+    return "送り出し";
   }
   if (options.loserSpeed >= FAST_KNOCKOUT_SPEED) {
     return "突き出し";
@@ -47,11 +51,26 @@ export function classifyRingOutKimarite(options: {
 export function classifyToppleKimarite(options: {
   readonly hadContact: boolean;
   readonly winnerAbove: boolean;
+  readonly winnerBelow?: boolean;
+  readonly loserFallingFast?: boolean;
+  readonly nearEdge?: boolean;
 }): Kimarite {
   if (!options.hadContact) {
     return "つきひざ";
   }
-  return options.winnerAbove ? "浴びせ倒し" : "上手投げ";
+  if (options.winnerAbove) {
+    return "浴びせ倒し";
+  }
+  if (options.winnerBelow) {
+    return "すくい投げ";
+  }
+  if (options.loserFallingFast) {
+    return "叩き込み";
+  }
+  if (options.nearEdge) {
+    return "押し倒し";
+  }
+  return "上手投げ";
 }
 
 export function resolveTimeoutWinner(options: {
@@ -80,6 +99,47 @@ export function computeWinRate(wins: number, losses: number): number {
     return 0;
   }
   return Math.round((wins / total) * 100);
+}
+
+/**
+ * Selects an opponent index from a strength-sorted ascending pool so winning streaks climb
+ * smoothly from warm-up bouts to upper contenders and challenge the Yokozuna every 5th match.
+ */
+export function selectTieredOpponentIndex(options: {
+  readonly poolLength: number;
+  readonly streak: number;
+  readonly seed: number;
+  readonly yokozunaIndex: number | null;
+}): number {
+  const { poolLength, streak, seed, yokozunaIndex } = options;
+  if (poolLength <= 1) {
+    return 0;
+  }
+  if (
+    yokozunaIndex !== null &&
+    yokozunaIndex >= 0 &&
+    yokozunaIndex < poolLength &&
+    streak >= 4 &&
+    streak % 5 === 4
+  ) {
+    return yokozunaIndex;
+  }
+
+  let bandStart: number;
+  let bandEnd: number;
+  if (streak <= 0) {
+    bandStart = 0;
+    bandEnd = Math.ceil(poolLength * 0.5);
+  } else if (streak <= 2) {
+    bandStart = Math.floor(poolLength * 0.25);
+    bandEnd = Math.ceil(poolLength * 0.8);
+  } else {
+    bandStart = Math.floor(poolLength * 0.5);
+    bandEnd = poolLength;
+  }
+
+  const span = bandEnd - bandStart;
+  return bandStart + (Math.abs(seed) % span);
 }
 
 export interface ProgressionInput {
