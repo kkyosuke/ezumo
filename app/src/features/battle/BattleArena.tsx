@@ -1118,7 +1118,7 @@ export function BattleArena({
       playSumoSfx("tick");
       announceStatus("取組リプレイURLをコピーしました！面白い決着をシェアしよう");
     } catch {
-      announceStatus(`取組URL: ${matchUrl}`);
+      announceStatus(`取組リプレイURL: ${matchUrl}`);
     }
   };
 
