@@ -3,10 +3,16 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { inflateSync } from "node:zlib";
 import { analyzeStrokes } from "@/lib/inkPhysics";
-import { OG_HEIGHT, OG_WIDTH, renderHomeOgRgb, renderRikishiOgRgb } from "@/lib/ogRaster";
+import {
+  OG_HEIGHT,
+  OG_WIDTH,
+  renderHomeOgRgb,
+  renderMatchOgRgb,
+  renderRikishiOgRgb,
+} from "@/lib/ogRaster";
 import { SEED_RIKISHI_DEFINITIONS } from "@/lib/seedRikishi";
-import type { RikishiPublicDto } from "@/lib/types";
-import { encodeRgbToPng, renderHomeOgPng, renderRikishiOgPng } from "./ogImage";
+import type { MatchDetailDto, RikishiPublicDto } from "@/lib/types";
+import { encodeRgbToPng, renderHomeOgPng, renderMatchOgPng, renderRikishiOgPng } from "./ogImage";
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -93,6 +99,34 @@ function parseAndVerifyPng(png: Uint8Array): {
   return { width, height, bitDepth, colorType, rgb };
 }
 
+function makeSeedRikishiDto(
+  seed: (typeof SEED_RIKISHI_DEFINITIONS)[number],
+  analysis: ReturnType<typeof analyzeStrokes>,
+): RikishiPublicDto {
+  return {
+    id: seed.id,
+    name: seed.name,
+    authorName: seed.authorName,
+    weightClass: seed.expectedClass,
+    inkPercent: analysis.inkPercent,
+    strokes: seed.strokes,
+    massScore: analysis.massScore,
+    stabilityScore: analysis.stabilityScore,
+    agilityScore: analysis.agilityScore,
+    isNpc: true,
+    wins: 5,
+    losses: 2,
+    winRate: 71,
+    currentStreak: 2,
+    bestStreak: 4,
+    defenseWins: 3,
+    defenseLosses: 1,
+    isYokozuna: false,
+    kinboshiCount: 0,
+    firstDefeat: null,
+  };
+}
+
 describe("server/ogImage PNG encoder", () => {
   test("round-trips renderHomeOgPng with valid RFC 2083 chunks, CRCs, and exact pixel parity", () => {
     const expectedRgb = renderHomeOgRgb().rgb;
@@ -155,5 +189,44 @@ describe("server/ogImage PNG encoder", () => {
     expect(() => encodeRgbToPng({ width: 4, height: 4, rgb: new Uint8Array(10) })).toThrow(
       "RGB buffer size mismatch",
     );
+  });
+
+  test("encodes dynamic match OGP PNG with exact pixel parity", () => {
+    const eastSeed = SEED_RIKISHI_DEFINITIONS[1]!;
+    const westSeed = SEED_RIKISHI_DEFINITIONS[4]!;
+    const eastAnalysis = analyzeStrokes(eastSeed.strokes);
+    const westAnalysis = analyzeStrokes(westSeed.strokes);
+
+    const matchDto: MatchDetailDto = {
+      id: "mt_og_roundtrip",
+      mode: "streak",
+      weightClass: "mid",
+      east: makeSeedRikishiDto(eastSeed, eastAnalysis),
+      west: makeSeedRikishiDto(westSeed, westAnalysis),
+      winnerSide: "east",
+      kimarite: "すくい投げ",
+      isKinboshi: false,
+      durationMs: 4120,
+      seed: 5678,
+      createdAtMs: Date.UTC(2026, 11, 24, 12, 0, 0),
+      replay: {
+        stageWidth: 480,
+        stageHeight: 360,
+        dohyoY: 276,
+        dohyoHalfWidth: 160,
+        eastOffset: [0, 0],
+        westOffset: [0, 0],
+        frames: [[0, 176, 220, 0, 304, 220, 0, 0, 1, 0]],
+      },
+    };
+
+    const expectedRgb = renderMatchOgRgb(matchDto).rgb;
+    const png = renderMatchOgPng(matchDto);
+    const decoded = parseAndVerifyPng(png);
+    expect(decoded.width).toBe(OG_WIDTH);
+    expect(decoded.height).toBe(OG_HEIGHT);
+    expect(decoded.bitDepth).toBe(8);
+    expect(decoded.colorType).toBe(2);
+    expect(Buffer.compare(decoded.rgb, expectedRgb)).toBe(0);
   });
 });

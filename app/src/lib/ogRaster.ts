@@ -1,6 +1,12 @@
 import { MAX_TOTAL_SEGMENTS } from "./inkPhysics";
 import { SEED_RIKISHI_DEFINITIONS } from "./seedRikishi";
-import type { InkMaterial, InkStroke, RikishiPublicDto, WeightClass } from "./types";
+import type {
+  InkMaterial,
+  InkStroke,
+  MatchDetailDto,
+  RikishiPublicDto,
+  WeightClass,
+} from "./types";
 
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
@@ -781,6 +787,115 @@ export function renderRikishiOgRgb(rikishi: RikishiPublicDto): OgRgbImage {
   surface.fillRect(rightX, 498, rightW, 80, COLOR_VERMILION);
   surface.strokeRect(rightX, 498, rightW, 80, 4, COLOR_SUMI);
   surface.drawText("1-TAP BATTLE >>", rightX + rightW / 2, 524, 4, COLOR_CARD_BG, "center");
+
+  return { width: OG_WIDTH, height: OG_HEIGHT, rgb: surface.data };
+}
+
+/**
+ * Renders the 1200x630 dynamic Match Replay OGP card featuring both fighters' actual hand-drawn
+ * strokes facing off on the dohyo, winner ribbon, Kinboshi badge, and bout duration.
+ */
+export function renderMatchOgRgb(match: MatchDetailDto): OgRgbImage {
+  const surface = new RgbSurface(OG_WIDTH, OG_HEIGHT, COLOR_WASHI);
+  const topLabel = match.isKinboshi
+    ? "KINBOSHI!"
+    : match.mode === "sparring"
+      ? "SPARRING"
+      : "MATCH REPLAY";
+  drawCommonFrame(surface, topLabel);
+
+  const stageX = 46;
+  const stageY = 136;
+  const stageW = 1108;
+  const stageH = 382;
+  const floorY = drawDohyoStage(surface, stageX, stageY, stageW, stageH);
+
+  const eastWon = match.winnerSide === "east";
+
+  // East & West side banners
+  surface.fillRect(stageX + 18, stageY + 16, 200, 40, eastWon ? COLOR_VERMILION : COLOR_SUMI);
+  surface.strokeRect(stageX + 18, stageY + 16, 200, 40, 3, COLOR_SUMI);
+  surface.drawText(
+    eastWon ? "EAST WIN!" : "EAST",
+    stageX + 118,
+    stageY + 26,
+    3,
+    COLOR_CARD_BG,
+    "center",
+  );
+
+  surface.fillRect(
+    stageX + stageW - 218,
+    stageY + 16,
+    200,
+    40,
+    !eastWon ? COLOR_VERMILION : COLOR_INDIGO,
+  );
+  surface.strokeRect(stageX + stageW - 218, stageY + 16, 200, 40, 3, COLOR_SUMI);
+  surface.drawText(
+    !eastWon ? "WEST WIN!" : "WEST",
+    stageX + stageW - 118,
+    stageY + 26,
+    3,
+    COLOR_CARD_BG,
+    "center",
+  );
+
+  // Actual hand-drawn strokes for both fighters facing each other
+  drawRikishiStrokesOnStage(surface, match.east.strokes, {
+    x: stageX + 64,
+    y: stageY + 66,
+    width: 360,
+    height: floorY - (stageY + 66),
+    flipX: false,
+    strokeRadius: 7.5,
+  });
+  drawRikishiStrokesOnStage(surface, match.west.strokes, {
+    x: stageX + stageW - 424,
+    y: stageY + 66,
+    width: 360,
+    height: floorY - (stageY + 66),
+    flipX: true,
+    strokeRadius: 7.5,
+  });
+
+  // Center VS / Kinboshi medallion
+  const vsCx = stageX + stageW / 2;
+  const vsCy = stageY + 172;
+  surface.fillCircle(vsCx, vsCy, 56, COLOR_SUMI);
+  surface.fillCircle(vsCx, vsCy, 49, match.isKinboshi ? COLOR_GOLD : COLOR_VERMILION);
+  if (match.isKinboshi) {
+    surface.drawGlyphGrid(STAR_9X9, vsCx - 14, vsCy - 34, 3, COLOR_GOLD_BRIGHT);
+    surface.drawText("VS", vsCx, vsCy + 2, 3, COLOR_CARD_BG, "center");
+  } else {
+    surface.drawText("VS", vsCx, vsCy - 14, 4, COLOR_CARD_BG, "center");
+  }
+
+  // Stage bottom clay band: weight class + duration + outcome
+  const classSpec = WEIGHT_CLASS_BADGE[match.weightClass];
+  const sec = (match.durationMs / 1000).toFixed(1);
+  const outcomeCaption = `${classSpec.label}  /  ${sec}S  /  ${eastWon ? "EAST VICTORY" : "WEST VICTORY"}`;
+  surface.drawText(outcomeCaption, stageX + stageW / 2, floorY + 34, 3, COLOR_CARD_BG, "center");
+
+  // Bottom bar: Class badge + Replay CTA
+  const barY = 532;
+  const barH = 56;
+  surface.fillRect(stageX, barY, 270, barH, classSpec.color);
+  surface.strokeRect(stageX, barY, 270, barH, 3, COLOR_SUMI);
+  surface.drawText(classSpec.label, stageX + 135, barY + 18, 3, COLOR_CARD_BG, "center");
+
+  const ctaX = stageX + 288;
+  const ctaW = stageW - 288;
+  surface.fillRect(ctaX, barY, ctaW, barH, COLOR_VERMILION);
+  surface.strokeRect(ctaX, barY, ctaW, barH, 3, COLOR_SUMI);
+  surface.drawText(
+    "WATCH 60FPS REPLAY & 1-TAP BATTLE >>",
+    ctaX + ctaW / 2,
+    barY + 18,
+    3,
+    COLOR_CARD_BG,
+    "center",
+  );
 
   return { width: OG_WIDTH, height: OG_HEIGHT, rgb: surface.data };
 }

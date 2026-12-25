@@ -41,6 +41,8 @@ export function SumoShellControls({ hideBeya = false }: SumoShellControlsProps) 
   );
   const bgmEnabled = useSyncExternalStore(subscribeBgmPref, readBgmEnabled, getServerAudioSnapshot);
   const anyAudioEnabled = soundEnabled || bgmEnabled;
+  const audioLabel =
+    soundEnabled && bgmEnabled ? "ON" : bgmEnabled ? "BGM" : soundEnabled ? "SE" : "OFF";
 
   const toggleAllAudio = () => {
     const next = !anyAudioEnabled;
@@ -86,7 +88,7 @@ export function SumoShellControls({ hideBeya = false }: SumoShellControlsProps) 
         <span className={styles.soundIconSlot} aria-hidden="true">
           {anyAudioEnabled ? <SoundOnIcon size={15} /> : <SoundOffIcon size={15} />}
         </span>
-        <span className={styles.soundLabelSlot}>{anyAudioEnabled ? "ON" : "OFF"}</span>
+        <span className={styles.soundLabelSlot}>{audioLabel}</span>
       </button>
       <button
         type="button"
@@ -106,11 +108,11 @@ export function SumoShellControls({ hideBeya = false }: SumoShellControlsProps) 
           </ul>
         </div>
         <div className={styles.helpSection}>
-          <h3 className={styles.helpHeading}>2. 3つのインク材質</h3>
+          <h3 className={styles.helpHeading}>2. 3つのインク材質と型紙</h3>
           <ul className={styles.helpList}>
             <li>黒（標準）：安定した足腰でしっかり踏ん張る</li>
-            <li>赤（ゴム）：よく跳ねて相手を大きく吹き飛ばす</li>
-            <li>青（氷）：よく滑って相手の足元に潜り込む</li>
+            <li>赤（ゴム）：正面に描くと高反発で相手を大きく弾き飛ばす</li>
+            <li>青（氷）：足元に描くと超低摩擦で相手の懐へ潜り込む</li>
           </ul>
         </div>
         <div className={styles.helpSection}>
@@ -118,7 +120,7 @@ export function SumoShellControls({ hideBeya = false }: SumoShellControlsProps) 
           <ul className={styles.helpList}>
             <li>0〜5秒「立ち合い」→ 5〜10秒「組み合い」→ 10〜15秒「土俵傾き」</li>
             <li>無敗の横綱を全国先着1名で倒すと「金星＆新横綱」へ昇格します</li>
-            <li>同時撃破の2人目以降は「大金星級勝利」として記録され、新横綱へ挑めます</li>
+            <li>マイ部屋でBGM/効果音の個別切替・決まり手図鑑・スパーリングも利用できます</li>
           </ul>
         </div>
       </SumoDialog>

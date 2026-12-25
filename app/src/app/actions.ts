@@ -12,11 +12,16 @@ import {
 import { ensurePlayerSessionForAction, getActiveSessionFromHeaders } from "@/server/auth";
 import { createAppDatabase } from "@/server/db";
 import { getServerRuntimeEnv } from "@/server/env";
-import { enterAndBattle, nextStreakBattle, SumoServiceError } from "@/server/sumo/service";
+import {
+  enterAndBattle,
+  nextStreakBattle,
+  runSparringBattle,
+  SumoServiceError,
+} from "@/server/sumo/service";
 
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
-function isMatchMode(value: unknown): value is MatchMode {
+function isMatchMode(value: unknown): value is Exclude<MatchMode, "sparring"> {
   return value === "streak" || value === "yokozuna" || value === "challenge";
 }
 
@@ -134,5 +139,51 @@ export async function nextStreakMatchAction(
       return { ok: false, error: err.message };
     }
     return { ok: false, error: "次の取組の生成に失敗しました。もう一度お試しください" };
+  }
+}
+
+export async function sparringMatchAction(
+  rawInput: unknown,
+): Promise<ActionResult<MatchDetailDto>> {
+  try {
+    const input = assertActionInputRecord(rawInput);
+    const pageToken = readTrimmedString(input.pageToken, 2048);
+    const eastRikishiId = readSafeId(input.eastRikishiId);
+    const westRikishiId = readSafeId(input.westRikishiId);
+    if (!pageToken || !eastRikishiId || !westRikishiId) {
+      throw new ActionGuardError();
+    }
+
+    const headerStore = await headers();
+    await assertSamePageAction({
+      pageToken,
+      expectedScope: "my-beya",
+      expectedPagePath: "/my-beya",
+      headerStore,
+    });
+
+    const lookup = await getActiveSessionFromHeaders(headerStore);
+    if (lookup.lookupFailed) {
+      return { ok: false, error: "セッションの確認に失敗しました。再度お試しください" };
+    }
+    if (!lookup.session) {
+      return { ok: false, error: "部屋内スパーリングを実行する権限がありません" };
+    }
+
+    const match = await runSparringBattle(lookup.session.db, {
+      userId: lookup.session.userId,
+      eastRikishiId,
+      westRikishiId,
+    });
+
+    return { ok: true, data: match };
+  } catch (err) {
+    if (err instanceof ActionGuardError) {
+      return { ok: false, error: "この操作は正規のマイ部屋画面から実行してください" };
+    }
+    if (err instanceof SumoServiceError) {
+      return { ok: false, error: err.message };
+    }
+    return { ok: false, error: "スパーリングの開始に失敗しました。もう一度お試しください" };
   }
 }

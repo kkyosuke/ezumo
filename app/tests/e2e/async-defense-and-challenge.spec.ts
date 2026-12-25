@@ -242,4 +242,81 @@ test.describe("S7 My Beya offline defense logs, S8 /c/[rikishiId] 1-tap challeng
     expect(sitemapHttps).toContain("<loc>https://127.0.0.1:8788/draw</loc>");
     expect(sitemapHttps).not.toContain("evil.example");
   });
+
+  test("supports My Beya individual BGM/SE toggles, rikishi sort, Kimarite Dex & daily challenge, and end-to-end self-sparring", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 667 });
+
+    // Register 2 rikishi for the same player so sort & 2-fighter sparring can both be verified
+    await page.goto("/draw?mode=streak");
+    await drawSimpleRikishi(page, "スパー東丸", "稽古親方");
+    await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+    await page.getByTestId("skip-battle-btn").click();
+
+    await page.goto("/draw?mode=streak");
+    await drawSimpleRikishi(page, "スパー西丸", "稽古親方");
+    await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+    await page.getByTestId("skip-battle-btn").click();
+
+    await page.goto("/my-beya");
+    await assertU1Viewport(page);
+
+    // Individual BGM / SE toggles sync with fixed-width header audio pill (ON -> SE -> OFF -> BGM -> ON)
+    const headerAudioBtn = page.getByTestId("header-audio-btn");
+    const bgmToggle = page.getByTestId("beya-bgm-toggle");
+    const sfxToggle = page.getByTestId("beya-sfx-toggle");
+    const initialHeaderBox = await headerAudioBtn.boundingBox();
+    await expect(headerAudioBtn).toHaveText("ON");
+
+    await bgmToggle.click();
+    await expect(bgmToggle).toHaveAttribute("aria-pressed", "false");
+    await expect(headerAudioBtn).toHaveText("SE");
+    const seHeaderBox = await headerAudioBtn.boundingBox();
+    expect(
+      Math.abs((initialHeaderBox?.width ?? 0) - (seHeaderBox?.width ?? 0)),
+    ).toBeLessThanOrEqual(0.5);
+
+    await sfxToggle.click();
+    await expect(sfxToggle).toHaveAttribute("aria-pressed", "false");
+    await expect(headerAudioBtn).toHaveText("OFF");
+
+    await bgmToggle.click();
+    await expect(bgmToggle).toHaveAttribute("aria-pressed", "true");
+    await expect(headerAudioBtn).toHaveText("BGM");
+
+    await sfxToggle.click();
+    await expect(headerAudioBtn).toHaveText("ON");
+
+    // Check 金星・図鑑 tab: JST daily challenge, 12-kimarite dex, and recent player battles
+    await page.getByRole("tab", { name: "金星・図鑑" }).click();
+    await expect(page.getByTestId("daily-challenge-card")).toBeVisible();
+    await expect(page.getByTestId("kimarite-dex-card")).toBeVisible();
+    await expect(page.getByTestId("recent-battle-row").first()).toBeVisible();
+    await assertU1Viewport(page);
+
+    // Switch to 自分の力士 tab, test sort chips, and launch 部屋内スパーリング
+    await page.getByRole("tab", { name: /自分の力士/ }).click();
+    await expect(page.getByTestId("my-rikishi-row")).toHaveCount(2);
+    await page.getByTestId("beya-sort-streak").click();
+    await expect(page.getByTestId("beya-sort-streak")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("beya-sort-winrate").click();
+    await expect(page.getByTestId("beya-sort-winrate")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("beya-sort-recent").click();
+    await assertU1Viewport(page);
+
+    await page.getByTestId("open-sparring-btn").click();
+    await expect(page.getByRole("dialog", { name: "部屋内スパーリング" })).toBeVisible();
+    await assertU1Viewport(page);
+    await page.getByTestId("start-sparring-btn").click();
+
+    await expect(page).toHaveURL(/\/battle\/mt_/, { timeout: 15_000 });
+    await page.getByTestId("skip-battle-btn").click();
+    await expect(page.getByTestId("battle-result-banner")).toContainText("部屋内スパーリング");
+    await expect(page.getByTestId("sparring-return-cta")).toBeVisible();
+    await expect(page.getByTestId("next-streak-btn")).toHaveCount(0);
+    const sparCtaBox = await page.getByTestId("sparring-return-cta").boundingBox();
+    expect(sparCtaBox?.height ?? 0).toBeGreaterThanOrEqual(64);
+    await assertU1Viewport(page);
+  });
 });

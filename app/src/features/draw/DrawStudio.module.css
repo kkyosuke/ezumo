@@ -60,10 +60,21 @@
 
 .classHint {
   font-size: 0.75rem;
+  font-weight: 700;
   color: var(--sumo-ink-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.hintBalanced {
+  color: var(--sumo-green);
+  font-weight: 800;
+}
+
+.hintTippy {
+  color: var(--sumo-vermilion-dk);
+  font-weight: 800;
 }
 
 .pctLabel {
@@ -80,6 +91,30 @@
   border: 1.5px solid var(--sumo-border);
   border-radius: var(--sumo-radius-pill);
   overflow: hidden;
+}
+
+.meterTrackCapPulse {
+  border-color: var(--sumo-vermilion);
+  animation: capPulse 0.36s ease-out;
+}
+
+@keyframes capPulse {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meterTrackCapPulse {
+    animation: none;
+  }
 }
 
 .meterProgress {
@@ -252,7 +287,7 @@
 .overlayBtn {
   min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
-  padding: 0 9px;
+  padding: 0 7px;
   background-color: rgba(255, 253, 248, 0.94);
   color: var(--sumo-ink);
   border: var(--sumo-frame-border);
@@ -261,6 +296,7 @@
   font-size: 0.75rem;
   font-weight: 800;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .overlayBtnActive {
@@ -299,6 +335,12 @@
   padding: 0;
 }
 
+.toolRow4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
 .toolBtn {
   min-width: var(--sumo-touch-min);
   min-height: var(--sumo-touch-min);
@@ -319,6 +361,12 @@
   transition:
     transform 0.12s ease,
     box-shadow 0.12s ease;
+}
+
+.toolBtnCompact {
+  padding: 0 3px;
+  gap: 2px;
+  font-size: 0.75rem;
 }
 
 .toolBtn:active:not(:disabled) {

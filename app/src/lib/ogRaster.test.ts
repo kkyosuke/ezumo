@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { analyzeStrokes } from "./inkPhysics";
-import { OG_HEIGHT, OG_WIDTH, renderHomeOgRgb, renderRikishiOgRgb } from "./ogRaster";
+import {
+  OG_HEIGHT,
+  OG_WIDTH,
+  renderHomeOgRgb,
+  renderMatchOgRgb,
+  renderRikishiOgRgb,
+} from "./ogRaster";
 import { SEED_RIKISHI_DEFINITIONS } from "./seedRikishi";
-import type { InkStroke, RikishiPublicDto, WeightClass } from "./types";
+import type { InkStroke, MatchDetailDto, RikishiPublicDto, WeightClass } from "./types";
 
 function hasPixelColor(
   rgb: Uint8Array,
@@ -174,5 +180,64 @@ describe("ogRaster (zero-dep 1200x630 OGP RGB rasterizer)", () => {
     });
     const emptyImg = renderRikishiOgRgb(heavyEmpty);
     expect(emptyImg.rgb.length).toBe(OG_WIDTH * OG_HEIGHT * 3);
+  });
+
+  test("renderMatchOgRgb renders 1200x630 match replay cards with Kinboshi gold medallion, sparring badge, and empty strokes safety", () => {
+    const eastSeed = SEED_RIKISHI_DEFINITIONS[0]!;
+    const westSeed = SEED_RIKISHI_DEFINITIONS[3]!;
+    const east = makeSampleRikishi({
+      weightClass: "mid",
+      strokes: eastSeed.strokes,
+      isYokozuna: false,
+    });
+    const west = makeSampleRikishi({
+      weightClass: "mid",
+      strokes: westSeed.strokes,
+      isYokozuna: true,
+    });
+
+    const baseMatch: MatchDetailDto = {
+      id: "mt_test_match",
+      mode: "yokozuna",
+      weightClass: "mid",
+      east,
+      west,
+      winnerSide: "east",
+      kimarite: "押し出し",
+      isKinboshi: true,
+      durationMs: 3420,
+      seed: 1234,
+      createdAtMs: Date.UTC(2026, 11, 24, 12, 0, 0),
+      replay: {
+        stageWidth: 480,
+        stageHeight: 360,
+        dohyoY: 276,
+        dohyoHalfWidth: 160,
+        eastOffset: [0, 0],
+        westOffset: [0, 0],
+        frames: [[0, 176, 220, 0, 304, 220, 0, 0, 1, 0]],
+      },
+    };
+
+    const kinboshiImg = renderMatchOgRgb(baseMatch);
+    expect(kinboshiImg.width).toBe(OG_WIDTH);
+    expect(kinboshiImg.height).toBe(OG_HEIGHT);
+    expect(kinboshiImg.rgb.length).toBe(OG_WIDTH * OG_HEIGHT * 3);
+    // Gold Kinboshi medallion + star must appear
+    expect(hasPixelColor(kinboshiImg.rgb, [158, 102, 8])).toBe(true);
+    expect(hasPixelColor(kinboshiImg.rgb, [247, 208, 96])).toBe(true);
+
+    const sparringWestWinImg = renderMatchOgRgb({
+      ...baseMatch,
+      mode: "sparring",
+      winnerSide: "west",
+      isKinboshi: false,
+      east: makeSampleRikishi({ weightClass: "light", strokes: [] }),
+      west: makeSampleRikishi({ weightClass: "light", strokes: [] }),
+      weightClass: "light",
+    });
+    expect(sparringWestWinImg.rgb.length).toBe(OG_WIDTH * OG_HEIGHT * 3);
+    expect(hasPixelColor(sparringWestWinImg.rgb, [46, 125, 50])).toBe(true); // Light class badge
+    expect(Buffer.compare(kinboshiImg.rgb, sparringWestWinImg.rgb)).not.toBe(0);
   });
 });

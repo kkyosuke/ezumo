@@ -189,9 +189,29 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     await page.getByRole("button", { name: "青・氷" }).click();
     await drawSumoStroke(page, 0.25, 0.75, 0.32);
 
-    // Ink meter & class badge should update and enable CTA
+    // Ink meter, class badge, and CoG balance hint should update and enable CTA
     await expect(page.getByTestId("draw-class-label")).not.toHaveText("もっと描こう");
+    await expect(page.getByTestId("draw-balance-hint")).toBeVisible();
     await expect(page.getByTestId("draw-complete-btn")).toBeEnabled();
+
+    // Tracing template cycler updates state & live announcement
+    await page.getByTestId("draw-template-btn").click();
+    await expect(page.getByTestId("draw-template-btn")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("trial-verdict")).toContainText("型紙");
+
+    // Undo + Redo buttons and Ctrl+Z / Ctrl+Shift+Z shortcuts preserve exact ink percentage
+    const pctBeforeUndo = (await page.getByTestId("draw-ink-pct").textContent()) ?? "";
+    await page.getByTestId("draw-undo-btn").click();
+    await expect(page.getByTestId("draw-ink-pct")).not.toHaveText(pctBeforeUndo);
+    await expect(page.getByTestId("draw-redo-btn")).toBeEnabled();
+    await page.getByTestId("draw-redo-btn").click();
+    await expect(page.getByTestId("draw-ink-pct")).toHaveText(pctBeforeUndo);
+
+    // Session draft auto-save survives accidental reload cleanly
+    await page.reload();
+    await expect(page.getByTestId("draw-ink-pct")).toHaveText(pctBeforeUndo);
+    await expect(page.getByTestId("draw-complete-btn")).toBeEnabled();
+    await assertU1Viewport(page, 64);
 
     // 1-tap horizontal flip preserves ink amount and announces orientation
     const pctBeforeFlip = await page.getByTestId("draw-ink-pct").textContent();
@@ -239,6 +259,10 @@ test.describe("S1 Lobby, S2 Banzuke, S3 Draw Studio, and S4 Entry flow", () => {
     await expect(page.getByTestId("battle-east-name")).toHaveText("テスト乃山");
     await page.getByTestId("skip-battle-btn").click();
     await expect(page.getByTestId("battle-kimarite")).toBeVisible();
+
+    // Draft is cleared once submitted into battle
+    await page.goto("/draw?mode=streak");
+    await expect(page.getByTestId("draw-ink-pct")).toHaveText("0% / 100%");
 
     // Anonymous Better Auth session cookie must now be set as HttpOnly
     const cookies = await context.cookies();

@@ -286,3 +286,273 @@
   text-align: center;
   flex-shrink: 0;
 }
+
+.toolbarRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sortGroup {
+  display: flex;
+  gap: 4px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.sortChip {
+  min-width: var(--sumo-touch-min);
+  min-height: var(--sumo-touch-min);
+  padding: 0 9px;
+  background-color: var(--sumo-paper);
+  color: var(--sumo-ink);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sortChipActive {
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+}
+
+.sparTriggerBtn {
+  min-width: var(--sumo-touch-min);
+  min-height: var(--sumo-touch-min);
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background-color: var(--sumo-gold-soft);
+  color: var(--sumo-ink);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-pill);
+  box-shadow: var(--sumo-shadow-sm);
+  font-size: 0.75rem;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dailyCard {
+  padding: 10px 12px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-card);
+  box-shadow: var(--sumo-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dailyCardDone {
+  background-color: var(--sumo-gold-soft);
+}
+
+.dailyHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dailyDonePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  background-color: var(--sumo-green);
+  color: var(--sumo-white);
+  border-radius: var(--sumo-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 900;
+}
+
+.dailyProgText {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--sumo-vermilion-dk);
+}
+
+.dailyTitle {
+  font-size: 0.9375rem;
+  font-weight: 900;
+  color: var(--sumo-ink);
+}
+
+.dailyDesc {
+  font-size: 0.875rem;
+  color: var(--sumo-ink-muted);
+}
+
+.dexCard {
+  padding: 10px 12px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-card);
+  box-shadow: var(--sumo-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  font-weight: 900;
+  color: var(--sumo-ink);
+}
+
+.dexGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.dexStamp {
+  padding: 6px 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background-color: var(--sumo-bg);
+  color: var(--sumo-ink-muted);
+  border: 1.5px dashed var(--sumo-border-soft);
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.dexStampEarned {
+  background-color: var(--sumo-vermilion-soft);
+  color: var(--sumo-vermilion-dk);
+  border: 1.5px solid var(--sumo-vermilion);
+}
+
+.subSectionTitle {
+  padding: 2px 4px 0;
+  font-size: 0.8125rem;
+  font-weight: 900;
+  color: var(--sumo-ink-muted);
+}
+
+.audioRow {
+  padding: 6px 10px;
+  background-color: var(--sumo-paper);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-card);
+  box-shadow: var(--sumo-shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.audioTitle {
+  font-size: 0.8125rem;
+  font-weight: 900;
+  color: var(--sumo-ink);
+  white-space: nowrap;
+}
+
+.audioBtns {
+  display: flex;
+  gap: 6px;
+}
+
+.audioToggleBtn {
+  min-width: var(--sumo-touch-min);
+  min-height: var(--sumo-touch-min);
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background-color: var(--sumo-bg);
+  color: var(--sumo-ink-muted);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.audioToggleActive {
+  background-color: var(--sumo-ink);
+  color: var(--sumo-white);
+}
+
+.sparForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sparHint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--sumo-ink-muted);
+  line-height: 1.4;
+}
+
+.sparLabel {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--sumo-ink);
+}
+
+.sparSelect {
+  min-height: var(--sumo-touch-min);
+  padding: 0 10px;
+  background-color: var(--sumo-paper);
+  color: var(--sumo-ink);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.sparError {
+  padding: 8px 10px;
+  background-color: var(--sumo-vermilion-soft);
+  color: var(--sumo-vermilion-dk);
+  border: 1.5px solid var(--sumo-vermilion);
+  border-radius: var(--sumo-radius-btn);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.sparSubmitBtn {
+  min-height: var(--sumo-cta-height);
+  margin-top: 4px;
+  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: var(--sumo-vermilion);
+  color: var(--sumo-white);
+  border: var(--sumo-frame-border);
+  border-radius: var(--sumo-radius-btn);
+  box-shadow: var(--sumo-shadow);
+  font-size: 1rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.sparSubmitBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

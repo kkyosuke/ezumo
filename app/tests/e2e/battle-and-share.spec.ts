@@ -89,15 +89,37 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
     await expect(page.getByTestId("cheer-btn")).toContainText("×1");
     await expect(page.getByTestId("battle-clock")).not.toHaveText("0.0s", { timeout: 5000 });
 
-    // Skip to S6 result view and validate U1 layout + 64px primary CTA
+    // Skip to S6 result view and validate U1 layout + 64px primary CTA + 1-line insight
     await page.getByTestId("skip-battle-btn").click();
     await expect(page.getByTestId("battle-kimarite")).toBeVisible();
+    await expect(page.getByTestId("battle-insight-line")).toBeVisible();
     await assertU1Viewport(page, 64);
 
-    // Verify replay Pause/Play toggle works cleanly
+    // Open battle analysis comparison dialog and verify U1 layout
+    await page.getByTestId("battle-analysis-btn").click();
+    await expect(page.getByTestId("battle-analysis-body")).toBeVisible();
+    await assertU1Viewport(page);
+    await page.getByRole("button", { name: "閉じる" }).click();
+    await expect(page.getByTestId("battle-analysis-body")).toBeHidden();
+
+    // Verify replay speed cycler (0.5x -> 1x -> 2x -> 0.5x), Pause/Play toggle, and timeline scrubber
+    const speedBtn = page.getByTestId("replay-speed-btn");
+    await expect(speedBtn).toHaveText("0.5x");
+    await speedBtn.click();
+    await expect(speedBtn).toHaveText("1x");
+    await speedBtn.click();
+    await expect(speedBtn).toHaveText("2x");
+    await speedBtn.click();
+    await expect(speedBtn).toHaveText("0.5x");
+
     const pauseBtn = page.getByRole("button", { name: "停止" });
     await pauseBtn.click();
     await expect(page.getByRole("button", { name: "再生" })).toBeVisible();
+
+    const scrubber = page.getByTestId("replay-scrubber");
+    await expect(scrubber).toBeVisible();
+    await scrubber.fill("0");
+    await expect(scrubber).toHaveValue("0");
 
     // Export decisive 3-second slow-mo highlight GIF and verify GIF89a binary magic bytes!
     const [gifDownload] = await Promise.all([
@@ -156,15 +178,49 @@ test.describe("S5 Auto Battle, S6 Result/Replay, GIF89a export, X Share, and Nex
       expect(pngBuf.length).toBeGreaterThan(2000);
     }
 
-    // Copy challenge URL feedback
+    // Copy challenge URL & match replay URL feedback
     await page.getByTestId("copy-challenge-btn").click();
     await expect(page.getByTestId("battle-status-toast")).toContainText("挑戦状URL");
+    await page.getByTestId("copy-match-url-btn").click();
+    await expect(page.getByTestId("battle-status-toast")).toContainText("取組リプレイURL");
 
-    // Direct URL visit from a fresh unauthenticated guest context: replay works, NO streak continue button, ZERO cookies minted
+    // Direct URL visit from a fresh unauthenticated guest context: replay works, dynamic match OGP PNG 200, NO streak continue button, ZERO cookies minted
+    const matchId = new URL(matchUrl).pathname.replace(/^\/battle\//, "");
     const guestContext = await browser.newContext({ viewport: { width: 360, height: 667 } });
     try {
       const guestPage = await guestContext.newPage();
       await guestPage.goto(matchUrl);
+      await expect(guestPage.locator('meta[property="og:image"]')).toHaveAttribute(
+        "content",
+        `http://127.0.0.1:8788/og/match/${matchId}.png`,
+      );
+      await expect(guestPage.locator('meta[name="twitter:card"]')).toHaveAttribute(
+        "content",
+        "summary_large_image",
+      );
+      const matchOgRes = await guestPage.request.get(`/og/match/${matchId}.png`);
+      expect(matchOgRes.status()).toBe(200);
+      expect(matchOgRes.headers()["content-type"]).toContain("image/png");
+      expect(matchOgRes.headers()["cache-control"]).toContain("s-maxage=86400");
+      expect(matchOgRes.headers()["x-content-type-options"]).toBe("nosniff");
+      expect(matchOgRes.headers()["set-cookie"]).toBeUndefined();
+      const matchOgBytes = await matchOgRes.body();
+      expect(
+        matchOgBytes
+          .subarray(0, 8)
+          .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+      ).toBe(true);
+      expect(matchOgBytes.readUInt32BE(16)).toBe(1200);
+      expect(matchOgBytes.readUInt32BE(20)).toBe(630);
+
+      const missingMatchOg = await guestPage.request.get("/og/match/mt_missing_999.png");
+      expect(missingMatchOg.status()).toBe(404);
+      expect(missingMatchOg.headers()["cache-control"]).toContain("no-store");
+
+      const invalidMatchOg = await guestPage.request.get("/og/match/bad.id!.png");
+      expect(invalidMatchOg.status()).toBe(400);
+      expect(invalidMatchOg.headers()["cache-control"]).toContain("no-store");
+
       await expect(guestPage.getByTestId("battle-stage-canvas")).toBeVisible();
       await guestPage.getByTestId("skip-battle-btn").click();
       await expect(guestPage.getByTestId("battle-kimarite")).toBeVisible();

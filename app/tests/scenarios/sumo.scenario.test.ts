@@ -27,6 +27,7 @@ import {
   resolveTimeoutWinner,
   RING_OUT_MARGIN_X,
   RING_OUT_Y,
+  selectTieredOpponentIndex,
 } from "@/server/sumo/rules";
 import {
   ensureNpcSeeded,
@@ -41,6 +42,7 @@ import {
   getYokozunaSpotlight,
   markMyDefensesRead,
   nextStreakBattle,
+  runSparringBattle,
   SumoServiceError,
 } from "@/server/sumo/service";
 import { createTestSqliteD1 } from "../helpers/sqliteD1";
@@ -48,8 +50,12 @@ import { createTestSqliteD1 } from "../helpers/sqliteD1";
 const VALID_KIMARITE = new Set<Kimarite>([
   "押し出し",
   "突き出し",
+  "送り出し",
   "上手投げ",
   "浴びせ倒し",
+  "すくい投げ",
+  "叩き込み",
+  "押し倒し",
   "うっちゃり",
   "勇み足",
   "つきひざ",
@@ -163,7 +169,7 @@ async function insertPartialNonYokozunaRow(targetDb: ReturnType<typeof createApp
 }
 
 describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
-  test("battle phase, ring-out boundary, all 8 Kimarite classifications, timeout tie-breaker, mass/agility, and progression rules", () => {
+  test("battle phase, ring-out boundary, all 12 Kimarite classifications, tiered matchmaking, timeout tie-breaker, mass/agility, and progression rules", () => {
     // Phase boundaries
     expect(getBattlePhase(0)).toBe(1);
     expect(getBattlePhase(PHASE1_END_STEP - 1)).toBe(1);
@@ -179,26 +185,171 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
     expect(isRingOutPosition(DOHYO_CENTER_X - RING_OUT_MARGIN_X, DOHYO_Y)).toBe(false);
     expect(isRingOutPosition(DOHYO_CENTER_X - RING_OUT_MARGIN_X - 0.1, DOHYO_Y)).toBe(true);
 
-    // Ring-out Kimarite
-    expect(classifyRingOutKimarite({ hadContact: false, phase: 1, loserSpeed: 10 })).toBe("勇み足");
-    expect(classifyRingOutKimarite({ hadContact: true, phase: 3, loserSpeed: 1 })).toBe(
-      "うっちゃり",
-    );
+    // Ring-out Kimarite (5 branches & precedence)
     expect(
-      classifyRingOutKimarite({ hadContact: true, phase: 1, loserSpeed: FAST_KNOCKOUT_SPEED }),
+      classifyRingOutKimarite({ hadContact: false, phase: 3, loserSpeed: 10, fromBehind: true }),
+    ).toBe("勇み足");
+    expect(
+      classifyRingOutKimarite({ hadContact: true, phase: 3, loserSpeed: 10, fromBehind: true }),
+    ).toBe("うっちゃり");
+    expect(
+      classifyRingOutKimarite({ hadContact: true, phase: 2, loserSpeed: 10, fromBehind: true }),
+    ).toBe("送り出し");
+    expect(
+      classifyRingOutKimarite({
+        hadContact: true,
+        phase: 1,
+        loserSpeed: FAST_KNOCKOUT_SPEED,
+        fromBehind: false,
+      }),
     ).toBe("突き出し");
     expect(
       classifyRingOutKimarite({
         hadContact: true,
         phase: 2,
         loserSpeed: FAST_KNOCKOUT_SPEED - 0.1,
+        fromBehind: false,
       }),
     ).toBe("押し出し");
 
-    // Topple Kimarite
-    expect(classifyToppleKimarite({ hadContact: false, winnerAbove: true })).toBe("つきひざ");
-    expect(classifyToppleKimarite({ hadContact: true, winnerAbove: true })).toBe("浴びせ倒し");
-    expect(classifyToppleKimarite({ hadContact: true, winnerAbove: false })).toBe("上手投げ");
+    // Topple Kimarite (6 branches & precedence)
+    expect(
+      classifyToppleKimarite({
+        hadContact: false,
+        winnerAbove: true,
+        winnerBelow: true,
+        loserFallingFast: true,
+        nearEdge: true,
+      }),
+    ).toBe("つきひざ");
+    expect(
+      classifyToppleKimarite({
+        hadContact: true,
+        winnerAbove: true,
+        winnerBelow: true,
+        loserFallingFast: true,
+        nearEdge: true,
+      }),
+    ).toBe("浴びせ倒し");
+    expect(
+      classifyToppleKimarite({
+        hadContact: true,
+        winnerAbove: false,
+        winnerBelow: true,
+        loserFallingFast: true,
+        nearEdge: true,
+      }),
+    ).toBe("すくい投げ");
+    expect(
+      classifyToppleKimarite({
+        hadContact: true,
+        winnerAbove: false,
+        winnerBelow: false,
+        loserFallingFast: true,
+        nearEdge: true,
+      }),
+    ).toBe("叩き込み");
+    expect(
+      classifyToppleKimarite({
+        hadContact: true,
+        winnerAbove: false,
+        winnerBelow: false,
+        loserFallingFast: false,
+        nearEdge: true,
+      }),
+    ).toBe("押し倒し");
+    expect(
+      classifyToppleKimarite({
+        hadContact: true,
+        winnerAbove: false,
+        winnerBelow: false,
+        loserFallingFast: false,
+        nearEdge: false,
+      }),
+    ).toBe("上手投げ");
+
+    // Tiered opponent ladder matchmaking (all bands, Yokozuna title bout every 5th fight, and boundaries)
+    expect(
+      selectTieredOpponentIndex({ poolLength: 0, streak: 0, seed: 5, yokozunaIndex: null }),
+    ).toBe(0);
+    expect(selectTieredOpponentIndex({ poolLength: 1, streak: 4, seed: 5, yokozunaIndex: 0 })).toBe(
+      0,
+    );
+    expect(
+      selectTieredOpponentIndex({ poolLength: 2, streak: 3, seed: 0, yokozunaIndex: null }),
+    ).toBe(1);
+    // Yokozuna bout triggers at streak 4, 9, ... when yokozunaIndex is valid [0, poolLength)
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 4, seed: 0, yokozunaIndex: 0 }),
+    ).toBe(0);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 4, seed: 0, yokozunaIndex: 9 }),
+    ).toBe(9);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 9, seed: 0, yokozunaIndex: 9 }),
+    ).toBe(9);
+    // Out-of-range or null yokozunaIndex falls back to upper contender band [5..9]
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 4, seed: 0, yokozunaIndex: null }),
+    ).toBe(5);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 4, seed: 0, yokozunaIndex: -1 }),
+    ).toBe(5);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 4, seed: 0, yokozunaIndex: 10 }),
+    ).toBe(5);
+    // Non-5th bouts do not force Yokozuna even if present
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 3, seed: 0, yokozunaIndex: 9 }),
+    ).toBe(5);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 5, seed: 0, yokozunaIndex: 9 }),
+    ).toBe(5);
+    // Warm-up band (streak <= 0): [0, ceil(pool*0.5))
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: -1, seed: 0, yokozunaIndex: 9 }),
+    ).toBe(0);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 0, seed: 0, yokozunaIndex: null }),
+    ).toBe(0);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 0, seed: 4, yokozunaIndex: null }),
+    ).toBe(4);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 0, seed: 5, yokozunaIndex: null }),
+    ).toBe(0);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 9, streak: 0, seed: 4, yokozunaIndex: null }),
+    ).toBe(4);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 0, seed: -3, yokozunaIndex: null }),
+    ).toBe(3);
+    // Middle band (1 <= streak <= 2): [floor(pool*0.25), ceil(pool*0.8))
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 1, seed: 0, yokozunaIndex: null }),
+    ).toBe(2);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 1, seed: 5, yokozunaIndex: null }),
+    ).toBe(7);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 1, seed: 6, yokozunaIndex: null }),
+    ).toBe(2);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 2, seed: 5, yokozunaIndex: null }),
+    ).toBe(7);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 9, streak: 1, seed: 5, yokozunaIndex: null }),
+    ).toBe(7);
+    // Upper band (streak >= 3): [floor(pool*0.5), poolLength)
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 3, seed: 4, yokozunaIndex: null }),
+    ).toBe(9);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 10, streak: 3, seed: 5, yokozunaIndex: null }),
+    ).toBe(5);
+    expect(
+      selectTieredOpponentIndex({ poolLength: 9, streak: 3, seed: 0, yokozunaIndex: null }),
+    ).toBe(4);
 
     // Timeout tie-breaker: center distance + angle*60 penalty, east wins exact ties
     expect(
@@ -891,6 +1042,218 @@ describe("Paper Sumo player scenarios (engine + async D1 service)", () => {
       expect(ownerView?.canRedrawEast).toBe(true);
       expect(otherView?.canRedrawEast).toBe(false);
       expect(guestView?.canRedrawEast).toBe(false);
+    } finally {
+      close();
+    }
+  });
+
+  test("部屋内スパーリング, tiered 5th-fight Yokozuna ladder, and My Beya dex / daily challenge / recent battles", async () => {
+    const { d1, close } = createTestSqliteD1();
+    try {
+      const db = createAppDatabase(d1);
+      await ensureNpcSeeded(db);
+
+      // enterAndBattle must reject mode: "sparring" directly
+      await expect(
+        enterAndBattle(db, {
+          mode: "sparring",
+          rawStrokes: MID_FORTRESS,
+          userId: "user_spar",
+          seed: 1,
+        }),
+      ).rejects.toThrow(SumoServiceError);
+
+      // Fixed JST daytime timestamp (2026-12-25 12:00 JST = 03:00 UTC)
+      const fixedNow = new Date(Date.UTC(2026, 11, 25, 3, 0, 0));
+
+      // Register two owned rikishi for user_spar (one winning streak match + one second rikishi)
+      let match1 = null;
+      for (let seed = 1; seed <= 30; seed += 1) {
+        const res = await enterAndBattle(db, {
+          mode: "streak",
+          rawStrokes: MID_FORTRESS,
+          shikona: "稽古一番星",
+          authorName: "稽古親方",
+          userId: "user_spar",
+          seed,
+          now: fixedNow,
+        });
+        if (res.winnerSide === "east") {
+          match1 = res;
+          break;
+        }
+      }
+      expect(match1).not.toBeNull();
+
+      const match2 = await enterAndBattle(db, {
+        mode: "streak",
+        rawStrokes: LIGHT_WEDGE,
+        shikona: "稽古二番星",
+        authorName: "稽古親方",
+        userId: "user_spar",
+        seed: 202,
+        now: fixedNow,
+      });
+
+      const beforeEast = await getRikishiById(db, match1!.east.id);
+      const beforeWest = await getRikishiById(db, match2.east.id);
+      expect(beforeEast).not.toBeNull();
+      expect(beforeWest).not.toBeNull();
+
+      // Sparring rejects empty user, non-owner, and NPC rikishi with 403
+      await expect(
+        runSparringBattle(db, {
+          userId: "",
+          eastRikishiId: match1!.east.id,
+          westRikishiId: match2.east.id,
+          seed: 700,
+          now: fixedNow,
+        }),
+      ).rejects.toThrow(SumoServiceError);
+      await expect(
+        runSparringBattle(db, {
+          userId: "user_intruder",
+          eastRikishiId: match1!.east.id,
+          westRikishiId: match2.east.id,
+          seed: 700,
+          now: fixedNow,
+        }),
+      ).rejects.toThrow(SumoServiceError);
+      await expect(
+        runSparringBattle(db, {
+          userId: "user_spar",
+          eastRikishiId: match1!.east.id,
+          westRikishiId: "npc_mid_yokozuna",
+          seed: 700,
+          now: fixedNow,
+        }),
+      ).rejects.toThrow(SumoServiceError);
+
+      // Official totalMatches on Spotlight & Banzuke must NOT be inflated by sparring bouts
+      const spotlightBeforeSpar = await getYokozunaSpotlight(db);
+      const banzukeBeforeSpar = await getBanzukeSummary(db);
+
+      // Valid sparring match between two owned rikishi (and mirror match)
+      const spar = await runSparringBattle(db, {
+        userId: "user_spar",
+        eastRikishiId: match1!.east.id,
+        westRikishiId: match2.east.id,
+        seed: 701,
+        now: fixedNow,
+      });
+      expect(spar.mode).toBe("sparring");
+      expect(spar.isKinboshi).toBe(false);
+      expect(VALID_KIMARITE.has(spar.kimarite)).toBe(true);
+
+      const mirrorSpar = await runSparringBattle(db, {
+        userId: "user_spar",
+        eastRikishiId: match1!.east.id,
+        westRikishiId: match1!.east.id,
+        seed: 702,
+        now: fixedNow,
+      });
+      expect(mirrorSpar.mode).toBe("sparring");
+      expect(mirrorSpar.east.id).toBe(mirrorSpar.west.id);
+
+      const spotlightAfterSpar = await getYokozunaSpotlight(db);
+      const banzukeAfterSpar = await getBanzukeSummary(db);
+      expect(spotlightAfterSpar.totalMatches).toBe(spotlightBeforeSpar.totalMatches);
+      expect(banzukeAfterSpar.totalMatches).toBe(banzukeBeforeSpar.totalMatches);
+
+      // Official stats, streaks, and defense counters must be 100% untouched by sparring
+      const afterEast = await getRikishiById(db, match1!.east.id);
+      const afterWest = await getRikishiById(db, match2.east.id);
+      expect(afterEast?.wins).toBe(beforeEast?.wins);
+      expect(afterEast?.losses).toBe(beforeEast?.losses);
+      expect(afterEast?.currentStreak).toBe(beforeEast?.currentStreak);
+      expect(afterEast?.defenseWins).toBe(beforeEast?.defenseWins);
+      expect(afterEast?.defenseLosses).toBe(beforeEast?.defenseLosses);
+      expect(afterWest?.wins).toBe(beforeWest?.wins);
+      expect(afterWest?.losses).toBe(beforeWest?.losses);
+
+      // Sparring view never exposes canContinueStreak, and official match1 still can continue streak
+      const sparView = await getMatchViewContext(db, spar.id, "user_spar");
+      expect(sparView?.canContinueStreak).toBe(false);
+      expect(sparView?.canRedrawEast).toBe(true);
+      const officialView = await getMatchViewContext(db, match1!.id, "user_spar");
+      expect(officialView?.canContinueStreak).toBe(true);
+
+      // nextStreakBattle rejects using a sparring matchId as currentMatchId
+      await expect(
+        nextStreakBattle(db, {
+          currentMatchId: spar.id,
+          rikishiId: match1!.east.id,
+          userId: "user_spar",
+          seed: 703,
+          now: fixedNow,
+        }),
+      ).rejects.toThrow(SumoServiceError);
+
+      // Tiered matchmaking: at streak 4, 5th fight pairs against the class Yokozuna
+      await db
+        .update(rikishi)
+        .set({ currentStreak: 4, bestStreak: 4 })
+        .where(eq(rikishi.id, match1!.east.id));
+      const fifthBout = await nextStreakBattle(db, {
+        rikishiId: match1!.east.id,
+        userId: "user_spar",
+        seed: 704,
+        now: fixedNow,
+      });
+      expect(fifthBout.west.id).toBe("npc_mid_yokozuna");
+
+      // Stratified candidate pool: even with 50 high-streak elites in mid class, streak=0 newcomer still faces warm-up low-streak opponents
+      for (let i = 0; i < 50; i += 1) {
+        await db.insert(rikishi).values({
+          id: `rk_elite_${i}`,
+          userId: "user_elite",
+          name: `強豪関${i}`,
+          authorName: "強豪親方",
+          weightClass: "mid",
+          inkAmount: 450,
+          strokesJson: JSON.stringify(MID_FORTRESS),
+          massScore: 45,
+          stabilityScore: 70,
+          agilityScore: 60,
+          wins: 50,
+          losses: 0,
+          currentStreak: 50,
+          bestStreak: 50,
+          createdAt: fixedNow,
+          updatedAt: fixedNow,
+        });
+      }
+      const warmUpBout = await enterAndBattle(db, {
+        mode: "streak",
+        rawStrokes: MID_FORTRESS,
+        shikona: "入門テスト丸",
+        authorName: "新人親方",
+        userId: "user_rookie",
+        seed: 1,
+        now: fixedNow,
+      });
+      expect(warmUpBout.west.bestStreak).toBeLessThan(50);
+
+      // My Beya reflects recentBattles (official + sparring), excludes sparring from defenseLogs,
+      // populates kimariteDex from official wins, and evaluates JST dailyChallenge
+      const beya = await getMyBeya(db, {
+        userId: "user_spar",
+        isAnonymous: true,
+        googleLinkEnabled: false,
+        nowMs: fixedNow.getTime(),
+      });
+      expect(beya.authenticated).toBe(true);
+      expect(beya.defenseLogs.length).toBe(0);
+      expect(beya.unreadDefenses).toBe(0);
+      expect(beya.recentBattles.some((b) => b.matchId === spar.id && b.mode === "sparring")).toBe(
+        true,
+      );
+      expect(beya.recentBattles.some((b) => b.matchId === match1!.id && b.mode === "streak")).toBe(
+        true,
+      );
+      expect(beya.kimariteDex).toContain(match1!.kimarite);
+      expect(beya.dailyChallenge.dateKeyJst).toBe("2026-12-25");
+      expect(beya.dailyChallenge.progressText.length).toBeGreaterThan(0);
     } finally {
       close();
     }

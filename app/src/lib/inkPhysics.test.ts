@@ -76,6 +76,43 @@ describe("inkPhysics", () => {
     const aTall = analyzeStrokes(tallStick);
     expect(aWide.stabilityScore).toBeGreaterThan(aTall.stabilityScore);
     expect(aWide.footSpan).toBeGreaterThan(aTall.footSpan);
+    expect(aWide.footMinX).toBeLessThan(aWide.cogX);
+    expect(aWide.footMaxX).toBeGreaterThan(aWide.cogX);
+    expect(aWide.cogBalanced).toBe(true);
+    expect(aWide.materialRatios).toEqual({ black: 100, red: 0, blue: 0 });
+
+    // Overhanging shape has CoG outside its narrow foot base -> cogBalanced = false
+    const overhang: InkStroke[] = [
+      {
+        mat: "black",
+        pts: [
+          [40, 220],
+          [55, 220],
+        ],
+      },
+      {
+        mat: "red",
+        pts: [
+          [50, 200],
+          [200, 80],
+          [220, 80],
+        ],
+      },
+      {
+        mat: "blue",
+        pts: [
+          [140, 120],
+          [210, 120],
+        ],
+      },
+    ];
+    const aOverhang = analyzeStrokes(overhang);
+    expect(aOverhang.cogBalanced).toBe(false);
+    expect(
+      aOverhang.materialRatios.black + aOverhang.materialRatios.red + aOverhang.materialRatios.blue,
+    ).toBe(100);
+    expect(aOverhang.materialRatios.red).toBeGreaterThan(0);
+    expect(aOverhang.materialRatios.blue).toBeGreaterThan(0);
   });
 
   test("rejects malformed, under-min, and over-cap strokes", () => {

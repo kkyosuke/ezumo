@@ -7,6 +7,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   FlipIcon,
+  RedoIcon,
   TrashIcon,
   UndoIcon,
 } from "@/components/EzumoIcons";
@@ -14,6 +15,13 @@ import { RikishiPreview } from "@/components/RikishiPreview";
 import { SumoDialog } from "@/components/SumoDialog";
 import { readSavedAuthorName, saveAuthorName } from "@/lib/authorStorage";
 import type { TrialDropFrame } from "@/lib/clientTrialPhysics";
+import {
+  buildDrawDraftKey,
+  clearDrawDraft,
+  readDrawDraft,
+  writeDrawDraft,
+} from "@/lib/drawDraftStorage";
+import { type DrawTemplateId, getDrawTemplateById, getNextDrawTemplate } from "@/lib/drawTemplates";
 import {
   analyzeStrokes,
   DRAW_CANVAS_SIZE,
@@ -41,6 +49,8 @@ import type {
   WeightClass,
 } from "@/lib/types";
 import styles from "./DrawStudio.module.css";
+
+const MAX_HISTORY_ENTRIES = 40;
 
 interface DrawStudioProps {
   readonly pageToken: string;
@@ -94,16 +104,31 @@ export function DrawStudio({
     return { strokes: cloned, analysis: analyzeStrokes(cloned) };
   });
 
+  const draftKey = useMemo(
+    () =>
+      buildDrawDraftKey({
+        mode,
+        targetWeightClass,
+        targetOpponentId: targetOpponent?.id ?? null,
+      }),
+    [mode, targetWeightClass, targetOpponent?.id],
+  );
+
   const [strokes, setStrokes] = useState<InkStroke[]>(() => initialSeed.strokes);
+  const [undoDepth, setUndoDepth] = useState(0);
+  const [redoDepth, setRedoDepth] = useState(0);
   const [material, setMaterial] = useState<InkMaterial>("black");
   const [showCog, setShowCog] = useState(true);
   const [showGhost, setShowGhost] = useState(Boolean(targetOpponent));
+  const [templateId, setTemplateId] = useState<DrawTemplateId>("none");
+  const [capPulsing, setCapPulsing] = useState(false);
   const [canvasCssSize, setCanvasCssSize] = useState(260);
 
   const [trialVerdict, setTrialVerdict] = useState<string | null>(null);
   const [trialPose, setTrialPose] = useState<TrialDropFrame | null>(null);
   const trialRafRef = useRef<number | null>(null);
   const trialRunIdRef = useRef(0);
+  const capPulseTimerRef = useRef<number | null>(null);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [shikona, setShikona] = useState(initialShikona);
@@ -112,10 +137,14 @@ export function DrawStudio({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const strokesRef = useRef<InkStroke[]>(initialSeed.strokes);
+  const undoStackRef = useRef<InkStroke[][]>([]);
+  const redoStackRef = useRef<InkStroke[][]>([]);
+  const preStrokeSnapshotRef = useRef<InkStroke[] | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const activeLengthRef = useRef(initialSeed.analysis.totalLengthPx);
   const lastClassRef = useRef<WeightClass | null>(initialSeed.analysis.weightClass);
   const authorLoadedRef = useRef(false);
+  const capNotifiedRef = useRef(false);
 
   const maxInkPercent = useMemo(() => {
     if (mode === "challenge" && targetOpponent) {
@@ -129,8 +158,49 @@ export function DrawStudio({
 
   const maxLengthPx = (maxInkPercent / 100) * FULL_INK_LENGTH_PX;
   const analysis = useMemo(() => analyzeStrokes(strokes), [strokes]);
+  const templateSpec = useMemo(() => getDrawTemplateById(templateId), [templateId]);
   const overInkCap = analysis.inkPercent > maxInkPercent + 0.1;
   const canSubmit = analysis.canEnter && !overInkCap;
+  const canUndo = strokes.length > 0 || undoDepth > 0;
+  const canRedo = redoDepth > 0;
+
+  const commitStrokes = useCallback(
+    (next: InkStroke[], persistDraft = true) => {
+      strokesRef.current = next;
+      activeLengthRef.current = analyzeStrokes(next).totalLengthPx;
+      setStrokes(next);
+      if (persistDraft && !baseRikishiName) {
+        writeDrawDraft(draftKey, next);
+      }
+    },
+    [baseRikishiName, draftKey],
+  );
+
+  // Restore unfinished draft from sessionStorage when starting a blank studio (never overrides ?base= preload)
+  useEffect(() => {
+    if (initialSeed.strokes.length > 0 || baseRikishiName) {
+      return;
+    }
+    const restored = readDrawDraft(draftKey);
+    if (restored.length === 0) {
+      return;
+    }
+    const restoredAnalysis = analyzeStrokes(restored);
+    if (restoredAnalysis.inkPercent > maxInkPercent + 0.1) {
+      return;
+    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || strokesRef.current.length > 0) {
+        return;
+      }
+      commitStrokes(restored, false);
+      setTrialVerdict("前回の描きかけを復元しました");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSeed.strokes.length, baseRikishiName, draftKey, maxInkPercent, commitStrokes]);
 
   useEffect(() => {
     if (
@@ -162,6 +232,10 @@ export function DrawStudio({
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
       cancelTrial();
+      if (capPulseTimerRef.current !== null) {
+        window.clearTimeout(capPulseTimerRef.current);
+        capPulseTimerRef.current = null;
+      }
     };
   }, [cancelTrial]);
 
@@ -182,7 +256,7 @@ export function DrawStudio({
     return () => observer.disconnect();
   }, []);
 
-  // Render canvas whenever strokes/options/size/trialPose change
+  // Render canvas whenever strokes/options/size/trialPose/template change
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
@@ -202,14 +276,49 @@ export function DrawStudio({
       showCog,
       ghostStrokes: targetOpponent?.strokes ?? null,
       showGhost,
+      templatePaths: templateSpec.paths,
       trialPose,
     });
-  }, [canvasCssSize, strokes, analysis, showCog, targetOpponent, showGhost, trialPose]);
+  }, [
+    canvasCssSize,
+    strokes,
+    analysis,
+    showCog,
+    targetOpponent,
+    showGhost,
+    templateSpec.paths,
+    trialPose,
+  ]);
 
-  const commitStrokes = useCallback((next: InkStroke[]) => {
-    strokesRef.current = next;
-    activeLengthRef.current = analyzeStrokes(next).totalLengthPx;
-    setStrokes(next);
+  const triggerInkCapFeedback = useCallback(
+    (kind: "ink" | "strokes" = "ink") => {
+      if (capNotifiedRef.current) {
+        return;
+      }
+      capNotifiedRef.current = true;
+      playSumoSfx("edgeWarn");
+      setTrialVerdict(
+        kind === "strokes"
+          ? `ストローク上限（${MAX_STROKES}本）に達しました！`
+          : `インク上限（${maxInkPercent}%）に達しました！`,
+      );
+      setCapPulsing(true);
+      if (capPulseTimerRef.current !== null) {
+        window.clearTimeout(capPulseTimerRef.current);
+      }
+      capPulseTimerRef.current = window.setTimeout(() => {
+        capPulseTimerRef.current = null;
+        setCapPulsing(false);
+      }, 380);
+    },
+    [maxInkPercent],
+  );
+
+  const pushUndoSnapshot = useCallback((snapshot: InkStroke[]) => {
+    undoStackRef.current = [...undoStackRef.current.slice(-(MAX_HISTORY_ENTRIES - 1)), snapshot];
+    redoStackRef.current = [];
+    setUndoDepth(undoStackRef.current.length);
+    setRedoDepth(0);
   }, []);
 
   const toCanvasCoord = (clientX: number, clientY: number): StrokePoint | null => {
@@ -236,7 +345,13 @@ export function DrawStudio({
     if (activePointerIdRef.current !== null) {
       return;
     }
-    if (activeLengthRef.current >= maxLengthPx || strokesRef.current.length >= MAX_STROKES) {
+    capNotifiedRef.current = false;
+    if (activeLengthRef.current >= maxLengthPx) {
+      triggerInkCapFeedback("ink");
+      return;
+    }
+    if (strokesRef.current.length >= MAX_STROKES) {
+      triggerInkCapFeedback("strokes");
       return;
     }
     const pt = toCanvasCoord(event.clientX, event.clientY);
@@ -246,6 +361,7 @@ export function DrawStudio({
     cancelTrial();
     setTrialVerdict(null);
     activePointerIdRef.current = event.pointerId;
+    preStrokeSnapshotRef.current = strokesRef.current;
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -277,10 +393,20 @@ export function DrawStudio({
 
     let nextPoint = pt;
     let addedLen = segLen;
+    let hitCap = false;
     if (activeLengthRef.current + segLen > maxLengthPx) {
       const remaining = maxLengthPx - activeLengthRef.current;
       activePointerIdRef.current = null;
+      hitCap = true;
+      triggerInkCapFeedback();
       if (remaining <= 1) {
+        const snapshot = preStrokeSnapshotRef.current;
+        preStrokeSnapshotRef.current = null;
+        const valid = prev.filter((s) => s.pts.length >= 2);
+        if (snapshot && valid.length > snapshot.length) {
+          pushUndoSnapshot(snapshot);
+        }
+        commitStrokes(valid);
         return;
       }
       const ratio = remaining / segLen;
@@ -298,6 +424,17 @@ export function DrawStudio({
     ];
     strokesRef.current = next;
     setStrokes(next);
+
+    if (hitCap) {
+      const snapshot = preStrokeSnapshotRef.current;
+      preStrokeSnapshotRef.current = null;
+      if (snapshot) {
+        pushUndoSnapshot(snapshot);
+      }
+      if (!baseRikishiName) {
+        writeDrawDraft(draftKey, next);
+      }
+    }
   };
 
   const finishActiveStroke = (pointerId?: number) => {
@@ -305,6 +442,8 @@ export function DrawStudio({
       return;
     }
     activePointerIdRef.current = null;
+    const snapshot = preStrokeSnapshotRef.current;
+    preStrokeSnapshotRef.current = null;
     const prev = strokesRef.current;
     if (prev.length === 0) {
       return;
@@ -313,6 +452,13 @@ export function DrawStudio({
     const pruned = prev.filter((s) => s.pts.length >= 2);
     if (pruned.length !== prev.length) {
       commitStrokes(pruned);
+      return;
+    }
+    if (snapshot && pruned.length > snapshot.length) {
+      pushUndoSnapshot(snapshot);
+      if (!baseRikishiName) {
+        writeDrawDraft(draftKey, pruned);
+      }
     }
   };
 
@@ -326,6 +472,7 @@ export function DrawStudio({
     }
     cancelTrial();
     playSumoSfx("tick");
+    pushUndoSnapshot(strokesRef.current);
     const flipped: InkStroke[] = strokesRef.current.map((s) => ({
       mat: s.mat,
       pts: s.pts.map((p): StrokePoint => [Math.round((DRAW_CANVAS_SIZE - p[0]) * 10) / 10, p[1]]),
@@ -334,19 +481,103 @@ export function DrawStudio({
     setTrialVerdict("左右を反転しました（右が正面です）");
   };
 
-  const handleUndo = () => {
+  const handleUndo = useCallback(() => {
+    if (
+      activePointerIdRef.current !== null ||
+      (strokesRef.current.length === 0 && undoStackRef.current.length === 0)
+    ) {
+      return;
+    }
     cancelTrial();
     setTrialVerdict(null);
     playSumoSfx("tick");
-    commitStrokes(strokesRef.current.slice(0, -1));
-  };
+    const current = strokesRef.current;
+    redoStackRef.current = [...redoStackRef.current.slice(-(MAX_HISTORY_ENTRIES - 1)), current];
+    setRedoDepth(redoStackRef.current.length);
+
+    if (undoStackRef.current.length > 0) {
+      const prevSnapshot = undoStackRef.current[undoStackRef.current.length - 1]!;
+      undoStackRef.current = undoStackRef.current.slice(0, -1);
+      setUndoDepth(undoStackRef.current.length);
+      commitStrokes(prevSnapshot);
+    } else {
+      commitStrokes(current.slice(0, -1));
+    }
+  }, [cancelTrial, commitStrokes]);
+
+  const handleRedo = useCallback(() => {
+    if (activePointerIdRef.current !== null || redoStackRef.current.length === 0) {
+      return;
+    }
+    cancelTrial();
+    setTrialVerdict(null);
+    playSumoSfx("tick");
+    const nextSnapshot = redoStackRef.current[redoStackRef.current.length - 1]!;
+    redoStackRef.current = redoStackRef.current.slice(0, -1);
+    setRedoDepth(redoStackRef.current.length);
+    undoStackRef.current = [
+      ...undoStackRef.current.slice(-(MAX_HISTORY_ENTRIES - 1)),
+      strokesRef.current,
+    ];
+    setUndoDepth(undoStackRef.current.length);
+    commitStrokes(nextSnapshot);
+  }, [cancelTrial, commitStrokes]);
 
   const handleClear = () => {
+    if (strokesRef.current.length === 0) {
+      return;
+    }
     cancelTrial();
     setTrialVerdict(null);
     playSumoSfx("tick");
-    commitStrokes([]);
+    pushUndoSnapshot(strokesRef.current);
+    commitStrokes([], false);
+    if (!baseRikishiName) {
+      clearDrawDraft(draftKey);
+    }
   };
+
+  const handleCycleTemplate = () => {
+    const next = getNextDrawTemplate(templateId);
+    playSumoSfx("tick");
+    setTemplateId(next.id);
+    setTrialVerdict(next.hint);
+  };
+
+  // PC keyboard shortcuts: Ctrl/Cmd+Z for Undo, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y for Redo
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        confirmOpen ||
+        activePointerIdRef.current !== null ||
+        document.querySelector("dialog[open]") !== null ||
+        (!event.ctrlKey && !event.metaKey) ||
+        event.altKey
+      ) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const lower = event.key.toLowerCase();
+      if (lower === "z" && !event.shiftKey) {
+        event.preventDefault();
+        handleUndo();
+      } else if ((lower === "z" && event.shiftKey) || lower === "y") {
+        event.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [confirmOpen, handleUndo, handleRedo]);
 
   const handleTrialDrop = async () => {
     const validStrokes = strokesRef.current.filter((s) => s.pts.length >= 2);
@@ -436,6 +667,9 @@ export function DrawStudio({
         setSubmitting(false);
         return;
       }
+      if (!baseRikishiName) {
+        clearDrawDraft(draftKey);
+      }
       router.push(`/battle/${encodeURIComponent(result.data.id)}`);
     } catch {
       notifyNavigationEnd();
@@ -448,7 +682,9 @@ export function DrawStudio({
     ? WEIGHT_CLASS_META[analysis.weightClass].label
     : "もっと描こう";
   const classHint = analysis.weightClass
-    ? WEIGHT_CLASS_META[analysis.weightClass].tagline
+    ? analysis.cogBalanced
+      ? "重心安定◎"
+      : "重心やや傾き"
     : `インク ${MIN_INK_PERCENT}% 以上で土俵入り`;
 
   const baseModeCaption =
@@ -483,13 +719,24 @@ export function DrawStudio({
             <span className={styles.classBadge} data-testid="draw-class-label">
               {classLabel}
             </span>
-            <span className={styles.classHint}>{classHint}</span>
+            <span
+              className={`${styles.classHint} ${
+                analysis.weightClass
+                  ? analysis.cogBalanced
+                    ? styles.hintBalanced
+                    : styles.hintTippy
+                  : ""
+              }`}
+              data-testid="draw-balance-hint"
+            >
+              {classHint}
+            </span>
           </div>
           <span className={styles.pctLabel} data-testid="draw-ink-pct">
             {analysis.inkPercent.toFixed(0)}% / {maxInkPercent}%
           </span>
         </div>
-        <div className={styles.meterTrack}>
+        <div className={`${styles.meterTrack} ${capPulsing ? styles.meterTrackCapPulse : ""}`}>
           <progress
             className={styles.meterProgress}
             aria-label="消費インク量"
@@ -550,7 +797,7 @@ export function DrawStudio({
           <span className={styles.facingOppHint}>← 相手</span>
         </div>
 
-        {strokes.length === 0 ? (
+        {strokes.length === 0 && templateId === "none" ? (
           <div className={styles.emptyGuide} aria-hidden="true">
             <svg viewBox="0 0 120 96" width={108} height={86} className={styles.emptyGuideSvg}>
               <circle
@@ -591,6 +838,15 @@ export function DrawStudio({
             aria-pressed={showCog}
           >
             重心◎
+          </button>
+          <button
+            type="button"
+            className={`${styles.overlayBtn} ${templateId !== "none" ? styles.overlayBtnActive : ""}`}
+            onClick={handleCycleTemplate}
+            aria-pressed={templateId !== "none"}
+            data-testid="draw-template-btn"
+          >
+            {templateId === "none" ? "型紙" : templateSpec.label}
           </button>
           {targetOpponent ? (
             <button
@@ -645,34 +901,48 @@ export function DrawStudio({
           </button>
         </fieldset>
 
-        <div className={styles.toolRow3}>
+        <div className={styles.toolRow4}>
           <button
             type="button"
-            className={styles.toolBtn}
+            className={`${styles.toolBtn} ${styles.toolBtnCompact}`}
             onClick={handleFlipHorizontal}
             disabled={strokes.length === 0}
             aria-label="描いた力士を左右反転する"
             data-testid="draw-flip-btn"
           >
-            <FlipIcon size={15} />
+            <FlipIcon size={14} />
             <span>反転</span>
           </button>
           <button
             type="button"
-            className={styles.toolBtn}
+            className={`${styles.toolBtn} ${styles.toolBtnCompact}`}
             onClick={handleUndo}
-            disabled={strokes.length === 0}
+            disabled={!canUndo}
+            title="戻す (Ctrl+Z)"
+            data-testid="draw-undo-btn"
           >
-            <UndoIcon size={15} />
+            <UndoIcon size={14} />
             <span>戻す</span>
           </button>
           <button
             type="button"
-            className={styles.toolBtn}
+            className={`${styles.toolBtn} ${styles.toolBtnCompact}`}
+            onClick={handleRedo}
+            disabled={!canRedo}
+            title="やり直す (Ctrl+Shift+Z)"
+            data-testid="draw-redo-btn"
+          >
+            <RedoIcon size={14} />
+            <span>やり直す</span>
+          </button>
+          <button
+            type="button"
+            className={`${styles.toolBtn} ${styles.toolBtnCompact}`}
             onClick={handleClear}
             disabled={strokes.length === 0}
+            data-testid="draw-clear-btn"
           >
-            <TrashIcon size={15} />
+            <TrashIcon size={14} />
             <span>全消し</span>
           </button>
         </div>
